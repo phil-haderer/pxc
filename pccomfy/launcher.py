@@ -540,7 +540,10 @@ def photocraft_filetypes() -> list[tuple[str, str]]:
     the filter allowed only a file named "photocraft")."""
     if IS_WINDOWS:
         return [("PhotoCraft", exe_name())]
-    return [("PhotoCraft", "photocraft *.AppImage *.appimage"), ("All files", "*")]
+    # No pattern of the form "*.ext": Tk's Linux dialog takes the first such one as a default extension and appends it to
+    # a name without one, so the .deb's /usr/bin/photocraft became "/usr/bin/photocraft.AppImage" ... does not exist
+    # (user report 11.12.). "[Aa]pp[Ii]mage" matches both spellings and is no "*.ext" for Tk.
+    return [("PhotoCraft", "photocraft* *.[Aa]pp[Ii]mage"), ("All files", "*")]
 
 
 def _ask_in_terminal(read=input, tty=None) -> str | None:

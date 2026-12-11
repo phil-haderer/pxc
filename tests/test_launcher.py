@@ -312,7 +312,18 @@ def appimage_checks():
     try:
         launcher.IS_WINDOWS = False
         types = launcher.photocraft_filetypes()
-        assert "*.AppImage" in types[0][1] and ("All files", "*") in types, types
+        assert ("All files", "*") in types, types
+        # user report 11.12.: Tk's Linux dialog (tkfbox.tcl) takes the first pattern matching {^\*\.\w+$} as a default
+        # extension and appends it to a chosen name without one: the .deb's /usr/bin/photocraft became
+        # "/usr/bin/photocraft.AppImage" does not exist. No such pattern may be in the filter.
+        pats = types[0][1].split()
+        assert not [p for p in pats if re.match(r"^\*\.\w+$", p)], pats
+        import tkinter
+        tcl = tkinter.Tcl()
+        shown = lambda name: any(tcl.eval(f"string match {{{p}}} {{{name}}}") == "1" for p in pats)
+        for name in ("photocraft", "photocraft-0.24.6-linux-x86_64.AppImage", "PhotoCraft.appimage", "Photocraft-x.AppImage"):
+            assert shown(name), name
+        assert not shown("gimp") and not shown("notes.txt")
         launcher.IS_WINDOWS = True
         assert launcher.photocraft_filetypes() == [("PhotoCraft", "photocraft.exe")]       # Windows unchanged
         assert launcher._ask_in_terminal(read=lambda q: "x", tty=True) is None

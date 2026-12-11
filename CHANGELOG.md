@@ -6,6 +6,21 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-11
+
+A Linux fix only. On Windows and macOS nothing changed: you need not update.
+
+### Updating from 1.3.1
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files). Your settings stay; the setup script need not run again.
+  If the setup had stopped at "Menu entry", run `./setup-linux.sh` once more.
+
+### Fixed
+- **Linux: choosing PhotoCraft in the file dialog** failed with `"/usr/bin/photocraft.AppImage" does not exist`: the
+  dialog added ".AppImage" to the name of an installed `photocraft` program (from the .deb or .rpm). It now takes the
+  file as chosen.
+
 ## [1.3.1] - 2026-12-11
 
 ### Updating from 1.3.0
