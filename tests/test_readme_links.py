@@ -86,10 +86,10 @@ assert text.index("<!-- examples:start -->") < text.index("## Before you start")
 assert ex.index("<table>") < ex.index('<a href="EXAMPLES.md"><img src="readme-images/all-examples.svg"'), \
     "the button goes below the two main pictures (user 18.11.)"
 assert "Photos: Magnific" not in ex, "no photo credit in the README: the credited photos are only on EXAMPLES.md (user 18.11.)"
-assert "## Features" in text and "**Ten SOTA models:**" in text and "**Seven generation modes:**" in text, "Features list"   # Refine and Upscale apart again (22.11.)
+assert "## Features" in text and "**Ten SOTA models:**" in text and "**Eight generation modes:**" in text, "Features list"   # Refine and Upscale apart again (22.11.)
 feat = text[text.index("## Features"):text.index("## Before you start")]
-assert feat.index("**Ten SOTA models:**") < feat.index("**Seven generation modes:**"), "the models come first (user 18.11.)"
-assert feat.index("**Seven generation modes:**") < feat.index("Style prompt examples"), \
+assert feat.index("**Ten SOTA models:**") < feat.index("**Eight generation modes:**"), "the models come first (user 18.11.)"
+assert feat.index("**Eight generation modes:**") < feat.index("Style prompt examples"), \
     "the style prompt examples stand at the end of Features (user 18.11.)"
 page = (ROOT / "EXAMPLES.md").read_text(encoding="utf-8")
 pics = re.findall(r'<img src="(readme-images/examples/[^"]+)"', page)

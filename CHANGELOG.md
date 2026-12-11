@@ -6,6 +6,26 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-11
+
+### Updating from 1.3.0
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.1-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.1-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
+### Added
+- **Where PhotoCraft is, in `config.toml`**: `[photocraft]` then `exe = '...'` (Windows: `data\config.toml` in the PxC
+  folder), for a start without `--photocraft`, e.g. `Start PxC.bat`.
+
+### Fixed
+- **"PhotoCraft did not open the control port 7878"**: when Windows reserves the port (Hyper-V, WSL, Docker) or another
+  program has it, PxC now takes a free port by itself. A slow first start of PhotoCraft gets up to 90 s, and the message
+  says whether PhotoCraft closed itself (another copy open) and names its path and the settings file.
+
 ## [1.3.0] - 2026-12-10
 
 ### Updating from 1.2.x

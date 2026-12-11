@@ -129,34 +129,121 @@ def photocraft_cwd() -> Path:
     return p if p.is_dir() else Path.home()
 
 
-def start_photocraft(exe: str, cfg: dict, is_open=None, popen=subprocess.Popen, sleep=time.sleep, wait_s: float = WAIT_S):
-    """Start PhotoCraft unless its control port is open already, then wait for the port. Raises LaunchError."""
+WAIT_LONG_S = 90.0  # PhotoCraft still running after WAIT_S: a slow first start (virus scan of a new copy), wait this long in all
+PORT_TRIES = 50     # free ports looked at after the configured one (free_control_port)
+
+
+def can_bind(host: str, port: int) -> bool:
+    """True when a program may listen on this port now. False when Windows reserves it (Hyper-V, WSL and Docker exclude port
+    ranges: WinError 10013) or another program has it: PhotoCraft could not open its control channel there (user report 11.12.)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if IS_WINDOWS:
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
+        s.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def free_control_port(host: str, port: int, bindable=can_bind, tries: int = PORT_TRIES) -> int | None:
+    """The first port from `port` + 1 on that can be used (bindable), None when none of `tries` ports can."""
+    for p in range(port + 1, min(port + 1 + tries, 65536)):
+        if bindable(host, p):
+            return p
+    return None
+
+
+def config_hint() -> str:
+    return f"Settings file: {cfgmod.CONFIG_FILE}"
+
+
+def ensure_control_port(cfg: dict, bindable=can_bind, remember=None) -> int:
+    """Before PhotoCraft is started (its port is not open yet): the control port must be usable. A port from config.toml is
+    the user's: a clear message when it cannot be used. Otherwise PxC takes the next free port, keeps it in settings.json
+    (config.CONTROL_PORT_KEY, so the window and the next start use it too) and writes it into `cfg`. Raises LaunchError."""
     pcc = cfg["photocraft"]
     host, port = pcc["host"], int(pcc["port"])
-    is_open = is_open or (lambda: port_open(host, port))
-    if is_open():
+    if bindable(host, port):
+        return port
+    if pcc.get("port_source") == "file":
+        raise LaunchError(f"The control port {port} cannot be used: Windows reserves it or another program has it.\n"
+                          f"Choose another port in config.toml ([photocraft] port = ...).\n{config_hint()}")
+    new = free_control_port(host, port, bindable)
+    if new is None:
+        raise LaunchError(f"No free control port found from {port} on.\n"
+                          f"Choose one in config.toml ([photocraft] port = ...).\n{config_hint()}")
+    (remember or (lambda p: cfgmod.set_setting(cfgmod.CONTROL_PORT_KEY, p)))(new)
+    pcc["port"], pcc["port_source"] = new, "remembered"
+    return new
+
+
+def start_photocraft(exe: str, cfg: dict, is_open=None, popen=subprocess.Popen, sleep=time.sleep, wait_s: float = WAIT_S,
+                     long_s: float = WAIT_LONG_S, bindable=None, remember=None):
+    """Start PhotoCraft unless its control port is open already, then wait for the port. Raises LaunchError.
+    The port is checked first (ensure_control_port; `bindable` and `remember` for the tests, the default checks only with the
+    real port test). After `wait_s` a PhotoCraft that is still running gets up to `long_s` in all; one that closed itself
+    (another copy open, it handed over and ended) is named as such."""
+    pcc = cfg["photocraft"]
+    host = pcc["host"]
+    probe = is_open or (lambda: port_open(host, int(pcc["port"])))
+    if probe():
         return False                      # running with the control channel: only the window is missing
     if IS_MAC and exe:
         exe = app_binary(Path(exe)) or exe                                 # a .app bundle: the program inside it
     if not exe or not (is_flatpak(exe) or Path(exe).exists()):
-        raise LaunchError(f"PhotoCraft not found:\n{exe or '(no path given; use --photocraft or set PHOTOCRAFT)'}")
+        raise LaunchError(f"PhotoCraft not found:\n{exe or '(no path given)'}\n"
+                          f"Start PxC with --photocraft \"<path>\", or set the path in config.toml ([photocraft] exe = ...).\n"
+                          f"{config_hint()}")
+    if bindable is not None or is_open is None:
+        ensure_control_port(cfg, bindable or can_bind, remember)
+    port = int(pcc["port"])
+    is_open = is_open or (lambda: port_open(host, port))
     Path(pcc["exchange_dir"]).expanduser().mkdir(parents=True, exist_ok=True)
     Path(pcc["token_file"]).expanduser().parent.mkdir(parents=True, exist_ok=True)      # Flatpak: the folder must exist to be opened
     kw = {} if IS_WINDOWS else {"start_new_session": True}                # Linux: PhotoCraft outlives the terminal
-    popen(photocraft_args(exe, cfg), cwd=str(photocraft_cwd()), close_fds=True, **kw)
-    end = time.monotonic() + wait_s
-    while time.monotonic() < end:
-        if is_open():
-            return True
-        sleep(0.2)
-    raise LaunchError(f"PhotoCraft did not open the control port {port}.\n"
-                      "Is another PhotoCraft already running? Close it and start again.")
+    proc = popen(photocraft_args(exe, cfg), cwd=str(photocraft_cwd()), close_fds=True, **kw)
+    start = time.monotonic()
+    end = start + wait_s
+    while True:
+        while time.monotonic() < end:
+            if is_open():
+                return True
+            sleep(0.2)
+        code = _exit_code(proc)
+        if code is False and end < start + long_s:          # still running: a slow start, wait longer once
+            end = start + long_s
+            continue
+        break
+    if code is not False and code is not None:
+        raise LaunchError(f"PhotoCraft closed right after the start (exit code {code}) and did not open the control port {port}.\n"
+                          "Is another PhotoCraft already running? Close every PhotoCraft (also in the Task Manager) and start "
+                          f"PxC again: PxC starts PhotoCraft itself.\nPhotoCraft: {exe}")
+    waited = int(long_s if code is False else wait_s)
+    raise LaunchError(f"PhotoCraft did not open the control port {port} within {waited} s.\n"
+                      "If PhotoCraft is still loading, wait until it is open and start PxC again. If another PhotoCraft was "
+                      "already running, close every PhotoCraft and start PxC again.\n"
+                      f"PhotoCraft: {exe}\n{config_hint()}")
+
+
+def _exit_code(proc):
+    """False while the started process runs, its exit code once it ended, None when unknown (no process object)."""
+    poll = getattr(proc, "poll", None)
+    if poll is None:
+        return None
+    try:
+        code = poll()
+    except OSError:
+        return None
+    return False if code is None else code
 
 
 def launch(exe: str) -> int:
     cfg = cfgmod.load()
     if not exe:          # Linux; and the portable "Start PxC.bat" on Windows (PhotoCraft next to the folder, docs/plan/portable.md)
-        exe = find_photocraft() or ""
+        exe = configured_photocraft(cfg) or find_photocraft() or ""
         pcc = cfg["photocraft"]
         if not exe and not IS_WINDOWS and not IS_MAC and not port_open(pcc["host"], int(pcc["port"])):
             hint = not_executable_hint()                 # Linux: ask once and keep the answer (issue pxc #8)
@@ -172,6 +259,15 @@ def launch(exe: str) -> int:
         return 1
     from .gui import run_gui
     return run_gui(cfg)
+
+
+def configured_photocraft(cfg: dict) -> str:
+    """The path from config.toml ([photocraft] exe, user report 11.12.: "a config file where you could specify where
+    PhotoCraft is"), "~" and quotes removed; "" when none is set. A missing file is not checked here: start_photocraft names it."""
+    raw = str((cfg.get("photocraft") or {}).get("exe") or "").strip().strip(QUOTES)
+    if not raw:
+        return ""
+    return raw if is_flatpak(raw) else str(Path(raw).expanduser())
 
 
 def _error(text: str):
@@ -470,7 +566,7 @@ def main_shortcut(exe: str | None = None, name: str = NAME) -> int:
         print("Only on Windows and Linux.")
         return 1
     if not exe:
-        exe = find_photocraft()
+        exe = configured_photocraft(cfgmod.load()) or find_photocraft()
         if not exe:
             hint = "" if IS_WINDOWS else not_executable_hint()
             if hint:

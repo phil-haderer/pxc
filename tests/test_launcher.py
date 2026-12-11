@@ -347,8 +347,159 @@ def appimage_checks():
     assert launcher.not_executable_hint() == ""
 
 
+class Proc:
+    """A started PhotoCraft: poll() is None while it runs, else its exit code."""
+    def __init__(self, code=None):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
+def control_port_checks():
+    """User report 11.12. (portable PhotoCraft 0.24.5): "PhotoCraft did not open the control port 7878". A: a port Windows
+    reserves (Hyper-V, WSL, Docker) or another program holds is replaced by the next free one, remembered and used;
+    a port from config.toml is kept and named. B: a slow PhotoCraft gets longer, one that closed itself is named."""
+    tmp = Path(tempfile.mkdtemp())
+    exe = tmp / "photocraft.exe"
+    exe.write_bytes(b"")
+    # A: the configured port is free: nothing changes
+    c = cfg(tmp)
+    assert launcher.ensure_control_port(c, bindable=lambda h, p: True, remember=lambda p: 1 / 0) == 7878
+    # reserved: the next free one, remembered, written into the config the window gets
+    kept = []
+    c = cfg(tmp)
+    assert launcher.ensure_control_port(c, bindable=lambda h, p: p >= 7881, remember=kept.append) == 7881
+    assert kept == [7881] and c["photocraft"]["port"] == 7881 and c["photocraft"]["port_source"] == "remembered"
+    # the start uses it
+    seen = []
+    c = cfg(tmp)
+    state = {"open": False}
+    launcher.start_photocraft(str(exe), c, is_open=lambda: state["open"], sleep=lambda s: None,
+                              popen=lambda a, **k: (seen.append(a), state.update(open=True)),
+                              bindable=lambda h, p: p != 7878, remember=lambda p: None)
+    assert seen and seen[0][seen[0].index("--control") + 1] == "7879", seen
+    # a port from config.toml is the user's: a message naming the settings file, never another port
+    c = cfg(tmp)
+    c["photocraft"]["port_source"] = "file"
+    try:
+        launcher.ensure_control_port(c, bindable=lambda h, p: False, remember=lambda p: 1 / 0)
+        raise AssertionError("no error")
+    except launcher.LaunchError as e:
+        assert "7878" in str(e) and "config.toml" in str(e) and str(launcher.cfgmod.CONFIG_FILE) in str(e)
+    # nothing free at all
+    try:
+        launcher.ensure_control_port(cfg(tmp), bindable=lambda h, p: False, remember=lambda p: None)
+        raise AssertionError("no error")
+    except launcher.LaunchError as e:
+        assert "No free control port" in str(e)
+    assert launcher.free_control_port("127.0.0.1", 65535, lambda h, p: True) is None       # never past 65535
+    # the real check: a port this test holds cannot be used, a free one can
+    s = __import__("socket").socket()
+    try:
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        busy = s.getsockname()[1]
+        assert launcher.can_bind("127.0.0.1", busy) is False
+    finally:
+        s.close()
+    assert launcher.can_bind("127.0.0.1", busy) is True
+    # config.load: the remembered port is used unless config.toml names one
+    from pccomfy import config as cfgmod
+    real_get = cfgmod.get_setting
+    try:
+        cfgmod.get_setting = lambda k, d=None: 7881 if k == cfgmod.CONTROL_PORT_KEY else d
+        loaded = cfgmod.load(tmp / "none.toml")                       # an explicit file: settings are not read
+        assert loaded["photocraft"]["port"] == 7878 and loaded["photocraft"]["port_source"] == "default"
+        real_file = cfgmod.CONFIG_FILE
+        cfgmod.CONFIG_FILE = tmp / "config.toml"
+        try:
+            loaded = cfgmod.load()
+            assert loaded["photocraft"]["port"] == 7881 and loaded["photocraft"]["port_source"] == "remembered"
+            assert cfgmod.DEFAULTS["photocraft"]["port"] == 7878                                 # a copy, defaults untouched
+            (tmp / "config.toml").write_text("[photocraft]\nport = 7900\n", encoding="utf-8")
+            loaded = cfgmod.load()
+            assert loaded["photocraft"]["port"] == 7900 and loaded["photocraft"]["port_source"] == "file"
+            cfgmod.get_setting = lambda k, d=None: True if k == cfgmod.CONTROL_PORT_KEY else d   # junk is ignored
+            (tmp / "config.toml").unlink()
+            assert cfgmod.load()["photocraft"]["port"] == 7878
+        finally:
+            cfgmod.CONFIG_FILE = real_file
+    finally:
+        cfgmod.get_setting = real_get
+    # B: PhotoCraft closed itself at once (another copy open): said so, with the exit code and the path
+    c = cfg(tmp)
+    try:
+        launcher.start_photocraft(str(exe), c, is_open=lambda: False, popen=lambda *a, **k: Proc(0), sleep=lambda s: None,
+                                  wait_s=0.02, long_s=0.04)
+        raise AssertionError("no error")
+    except launcher.LaunchError as e:
+        assert "closed right after the start" in str(e) and "exit code 0" in str(e) and str(exe) in str(e)
+    # still running after wait_s: waits up to long_s, then names the time, the path and the settings file
+    polls = {"n": 0}
+
+    def late_open():
+        polls["n"] += 1
+        return polls["n"] > 4          # the first call is the check before the start
+
+    clock = {"t": 0.0}
+    real_mono = launcher.time.monotonic
+    launcher.time.monotonic = lambda: clock["t"]
+    try:
+        assert launcher.start_photocraft(str(exe), c, is_open=late_open, popen=lambda *a, **k: Proc(None),
+                                         sleep=lambda s: clock.update(t=clock["t"] + 10), wait_s=20, long_s=60) is True
+        assert clock["t"] > 20                                        # it opened after wait_s: the longer wait was used
+        clock["t"] = 0.0
+        try:
+            launcher.start_photocraft(str(exe), c, is_open=lambda: False, popen=lambda *a, **k: Proc(None),
+                                      sleep=lambda s: clock.update(t=clock["t"] + 10), wait_s=20, long_s=60)
+            raise AssertionError("no error")
+        except launcher.LaunchError as e:
+            assert "within 60 s" in str(e) and str(exe) in str(e) and "Settings file" in str(e)
+    finally:
+        launcher.time.monotonic = real_mono
+    assert launcher.WAIT_LONG_S > launcher.WAIT_S
+
+
+def configured_path_checks():
+    """C (user report 11.12.): [photocraft] exe in config.toml names PhotoCraft for a start without --photocraft."""
+    assert launcher.configured_photocraft({"photocraft": {}}) == ""
+    assert launcher.configured_photocraft({"photocraft": {"exe": "  "}}) == ""
+    assert launcher.configured_photocraft({"photocraft": {"exe": '"D:/Apps/PC/photocraft.exe"'}}) == str(Path("D:/Apps/PC/photocraft.exe"))
+    assert launcher.configured_photocraft({"photocraft": {"exe": "~/pc/photocraft"}}) == str(Path("~/pc/photocraft").expanduser())
+    assert launcher.configured_photocraft({"photocraft": {"exe": "flatpak:ai.storyteller.photocraft"}}) == "flatpak:ai.storyteller.photocraft"
+    from pccomfy import config as cfgmod
+    assert cfgmod.DEFAULTS["photocraft"]["exe"] == ""
+    # launch: the configured path is taken before the search
+    tmp = Path(tempfile.mkdtemp())
+    used = []
+    old = launcher.cfgmod.load, launcher.find_photocraft, launcher.start_photocraft, launcher._error
+    c = cfg(tmp)
+    c["photocraft"]["exe"] = str(tmp / "mine.exe")
+    launcher.cfgmod.load = lambda: c
+    launcher.find_photocraft = lambda: str(tmp / "found.exe")
+    launcher.start_photocraft = lambda exe, cfg: used.append(exe) or (_ for _ in ()).throw(launcher.LaunchError("stop"))
+    launcher._error = lambda text: None
+    try:
+        assert launcher.launch("") == 1 and used == [str(tmp / "mine.exe")]
+        used.clear()
+        assert launcher.launch(str(tmp / "arg.exe")) == 1 and used == [str(tmp / "arg.exe")]      # --photocraft wins
+    finally:
+        launcher.cfgmod.load, launcher.find_photocraft, launcher.start_photocraft, launcher._error = old
+    # the "not found" message says where to set it
+    try:
+        launcher.start_photocraft(str(tmp / "missing.exe"), cfg(tmp), is_open=lambda: False)
+        raise AssertionError("no error")
+    except launcher.LaunchError as e:
+        assert "[photocraft] exe" in str(e) and str(tmp / "missing.exe") in str(e)
+    example = (ROOT / "config.example.toml").read_text(encoding="utf-8")
+    assert "# exe = " in example and r"data\config.toml" in example and "\n# port = 7878" in example
+
+
 def main():
     args_checks()
+    control_port_checks()
+    configured_path_checks()
     tilde_checks()
     find_checks()
     linux_find_checks()

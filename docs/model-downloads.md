@@ -216,7 +216,7 @@ Other version (pick it in the settings under Model Links; PxC sets its own value
 
 RMBG-2.0 is a community copy of the official file, which needs a Hugging Face login ([official page](https://huggingface.co/briaai/RMBG-2.0)).
 
-RMBG 3 (the fourth tab, also for glass, hair and smoke) needs ComfyUI 0.46 or newer; its text encoder and VAE are the Fibo files. Licence CC BY-NC 4.0 (non-commercial).
+RMBG-3.0 (the fourth tab, also for glass, hair and smoke) needs ComfyUI 0.46 or newer; its text encoder and VAE are the Fibo files. Licence CC BY-NC 4.0 (non-commercial).
 
 SAM 3 (select a thing by clicking it) needs a recent ComfyUI with the SAM 3 nodes (tested with 0.43 to 0.46).
 

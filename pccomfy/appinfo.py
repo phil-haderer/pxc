@@ -83,10 +83,14 @@ def _overrides(cfgmod) -> list[str]:
     except Exception as e:      # a broken config.toml is exactly what a report should show
         return [f"config.toml cannot be read ({type(e).__name__}: {e})"]
     out = []
+    chosen = cfg.get("photocraft", {}).get("port_source") == "remembered"
     for sec, vals in cfg.items():
         for k, v in (vals.items() if isinstance(vals, dict) else ()):
+            if (sec, k) == ("photocraft", "port_source"):
+                continue                    # where the port comes from, not a setting
             if cfgmod.DEFAULTS.get(sec, {}).get(k) != v:
-                out.append(f"{sec}.{k} = {v}")
+                note = " (chosen by PxC: the default port could not be used)" if chosen and (sec, k) == ("photocraft", "port") else ""
+                out.append(f"{sec}.{k} = {v}{note}")
     return out
 
 

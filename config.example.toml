@@ -1,9 +1,12 @@
-# Copy to ~/.config/pccomfy/config.toml and change only what you need.
-# Missing fields use the defaults.
+# Copy to config.toml and change only what you need. Missing fields use the defaults.
+#   Windows (and every portable folder): <PxC folder>\data\config.toml
+#   Linux: ~/.config/pccomfy/config.toml
+# Windows paths: use forward slashes or single quotes, e.g. 'D:\Apps\PhotoCraft\photocraft.exe'
 
 [photocraft]
+# exe = 'D:\Apps\PhotoCraft\photocraft.exe'       # where PhotoCraft is, when PxC is started without --photocraft (Start PxC.bat, pxc.sh)
 host = "127.0.0.1"
-port = 7878                                        # same as --control
+# port = 7878                                      # same as --control; without this line PxC picks a free port itself when 7878 is reserved
 token_file = "~/.config/pccomfy/photocraft.token"  # same as --control-token-file
 exchange_dir = "~/.cache/pccomfy/exchange"         # same as --automation-read-root and --automation-write-root
 

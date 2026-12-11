@@ -79,6 +79,7 @@ DEFAULTS = {
     "photocraft": {
         "host": "127.0.0.1",
         "port": 7878,
+        "exe": "",           # photocraft.exe / the binary / the .app; used when PxC starts without --photocraft (Start PxC.bat, pxc.sh)
         "token_file": str(CONFIG_DIR / "photocraft.token"),
         "exchange_dir": str(EXCHANGE_DIR),
         "headless": False,
@@ -112,12 +113,28 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+CONTROL_PORT_KEY = "control_port"     # settings.json: the port PxC chose when the default one could not be used (launcher)
+
+
 def load(path: str | Path | None = None) -> dict:
+    """The defaults with config.toml over them (a copy: callers may change it). photocraft.port_source says where the control
+    port comes from: "file" (config.toml names it, PxC never changes it), "remembered" (PxC chose it once because 7878 was
+    reserved by Windows or taken, launcher.free_control_port) or "default"."""
     p = Path(path).expanduser() if path else CONFIG_FILE
-    cfg = DEFAULTS
+    own = {}
     if p.exists():
         with open(p, "rb") as f:
-            cfg = _merge(DEFAULTS, tomllib.load(f))
+            own = tomllib.load(f)
+    cfg = _merge(DEFAULTS, own)
+    pcc = cfg["photocraft"]
+    if "port" in (own.get("photocraft") or {}):
+        pcc["port_source"] = "file"
+    else:
+        kept = get_setting(CONTROL_PORT_KEY) if path is None else None
+        if isinstance(kept, int) and not isinstance(kept, bool) and 1024 <= kept <= 65535:
+            pcc["port"], pcc["port_source"] = kept, "remembered"
+        else:
+            pcc["port_source"] = "default"
     return cfg
 
 
