@@ -933,6 +933,16 @@ class ValueBox(ttk.Entry):
         self._cmd()
 
 WINDOW_BORDER = "#5c5c5c"        # the 1 px frame of the window without title bar (Windows); ACCENT while it has the focus
+ENHANCE_LABEL = "Enhance my Prompt with LLM"
+# the checkbox by model where its writer has a name of its own (user 11.12.: Ideogram 4.6 "Enable Magic Prompt", so users know it)
+ENHANCE_LABELS = {"ideogram46": "Enable Magic Prompt"}
+
+
+def enhance_label(model: str) -> str:
+    """The text of the Enhance checkbox for this model."""
+    return ENHANCE_LABELS.get(model, ENHANCE_LABEL)
+
+
 ENHANCE_TIP = "Rewrites your prompt with {writer}. {time}"     # the tooltip of "Enhance my Prompt with LLM" (user 18.11., choice C)
 ENHANCE_SLOW = "Takes longer, most on smaller GPUs."          # a 9B writer
 ENHANCE_SLOW_SMALL = "Takes a little longer."                 # a 4B writer (Flux 2, Fibo, Krea 2)
@@ -1465,6 +1475,9 @@ __all__ = [
     "ENHANCE_TIP",
     "WINDOW_BORDER",
     "enhance_tip",
+    "enhance_label",
+    "ENHANCE_LABEL",
+    "ENHANCE_LABELS",
     "ENHANCE_REROLL_TIP",
     "LORA_TIP",
     "STEPS_FIXED_TIP",

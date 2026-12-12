@@ -16,10 +16,11 @@ def file_checks():
     data = SCRIPT.read_bytes()
     assert data.startswith(b"#!/usr/bin/env bash\n") and b"\r" not in data       # LF only, or bash cannot run it
     text = data.decode("utf-8")
-    # the same packages as setup-windows.bat
+    # the same packages as setup-windows.bat: both install requirements.txt and name no package in their messages
+    # (user 12.12.: the typed list was wrong on Python 3.10, which also gets tomli)
     bat = (ROOT / "setup-windows.bat").read_text(encoding="utf-8", errors="replace")
-    packages = text.split('PACKAGES="', 1)[1].split('"', 1)[0]
-    assert packages in bat, packages
+    assert "requirements.txt" in text and "requirements.txt" in bat
+    assert "PACKAGES=" not in text and "pillow" not in text and "pillow" not in bat
     # it never installs system packages itself
     for line in text.splitlines():
         code = line.split("#", 1)[0]

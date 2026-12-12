@@ -1,4 +1,4 @@
-"""Is a newer PxC out? (docs/plan/update.md, user 19.11.: A1 + A2, H2, B1 first, B3 too). No Tk here.
+"""Is a newer PxC out? (docs/archiv/update.md, user 19.11.: A1 + A2, H2, B1 first, B3 too). No Tk here.
 
 A1: at the start, at most once a day (`due`), in the background; A2: the button "Check now" in Other settings. Both ask the
 GitHub releases of the public repo (`RELEASES_API`) for the latest release; GitHub sees the IP address and the user agent

@@ -72,13 +72,14 @@ def main():
     app3._apply_refresh({"comfy": True})
     app3._comfy_alive(app3.comfy.url, False, False)
     assert green(app3)
-    # the watcher passes the refusal on: probe_ex is asked, the answer goes into the events (no real port 8188)
+    # the real question passes the refusal on: probe_ex is asked on /queue, the answer goes into the events (no real port 8188)
     from pccomfy import comfyaddr
     import queue
     import os
     seen = []
-    old, env = comfyaddr.probe_ex, os.environ.pop("PCCOMFY_NO_WATCH", None)
-    comfyaddr.probe_ex = lambda url, timeout=3.0: (seen.append(timeout), (False, "Not reachable", True))[1]
+    old, old_key, env = comfyaddr.probe_ex, comfyaddr.listen_key, os.environ.pop("PCCOMFY_NO_WATCH", None)
+    comfyaddr.probe_ex = lambda url, timeout=3.0, path="/system_stats": (seen.append((timeout, path)), (False, "Not reachable", True))[1]
+    comfyaddr.listen_key = lambda url: None                 # as for another computer: every look may ask
     try:
         app3._watching = False
         app3.events = queue.Queue()
@@ -93,10 +94,10 @@ def main():
         app3._watch_comfy()
         got = app3.events.get(timeout=3)
     finally:
-        comfyaddr.probe_ex = old
+        comfyaddr.probe_ex, comfyaddr.listen_key = old, old_key
         if env is not None:
             os.environ["PCCOMFY_NO_WATCH"] = env
-    assert got == ("alive", (app3.comfy.url, False, True)) and seen == [2.0], (got, seen)
+    assert got == ("alive", (app3.comfy.url, False, True)) and seen == [(2.0, "/queue")], (got, seen)
     # probe_ex tells "no connection" from the rest on a real closed local port (not 8188), and fast
     import socket
     s = socket.socket()

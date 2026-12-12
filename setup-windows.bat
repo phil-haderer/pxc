@@ -22,7 +22,7 @@ echo   /nopause does not wait for a key at the end (for scripts and the automati
 echo Environment: PYTHON = the Python to use (tried first)
 exit /b 1
 :argsdone
-echo Setup of %APP_NAME%: 1 Python, 2 virtual environment, 3 packages, 4 desktop shortcut.
+echo Setup of %APP_NAME%: four steps, about two minutes. Everything goes into this folder except the desktop shortcut ^(and Python, if setup has to install it^).
 if defined CHECK echo (/check: nothing is changed, the steps only say what they would do.)
 
 echo.
@@ -52,13 +52,13 @@ if exist "%PYRUN%" (
 if not exist "%PYRUN%" goto :step3
 "%PYRUN%" -c "import tkinter; r = tkinter.Tk(); r.destroy()" >nul 2>&1
 if not errorlevel 1 goto :step3
-echo The virtual environment cannot open a Tk window, so %PYEXE% is used directly.
+echo This Python cannot open windows from its own environment; %APP_NAME% uses it directly instead ^(this is fine^).
 set "PYRUN=%PYEXE%"
 set "PIPARGS=--user"
 
 :step3
 echo.
-echo [3/4] Packages from requirements.txt: pillow numpy websocket-client tkinterdnd2
+echo [3/4] Python packages ^(pip, a minute^)
 if defined CHECK (
     echo Would install them with pip.
     goto :step4
@@ -94,13 +94,10 @@ if defined CHECK (
     echo Check done, nothing was changed.
     exit /b 0
 )
-echo One ComfyUI custom node pack: ComfyUI-KJNodes. Its Color Match node is used by Upscale with Flux 3, by the tiles of Upscale with Flux 2 (always on) and Fibo. Without it Flux 2 is locked and the other Upscale runs cannot start.
-echo Install it from the ComfyUI Manager or from https://github.com/kijai/ComfyUI-KJNodes . If you have it already, do nothing.
-echo.
 if defined NOMENU (
     echo Setup done. Start %APP_NAME% with the shortcut made by "python -m pccomfy shortcut".
 ) else (
-    echo Setup done. Start %APP_NAME% with the desktop shortcut "%APP_NAME%".
+    echo Setup done. Start ComfyUI, then start %APP_NAME% with the desktop shortcut "%APP_NAME%". Missing model files can be downloaded from inside %APP_NAME%.
 )
 call :waitkey
 exit /b 0

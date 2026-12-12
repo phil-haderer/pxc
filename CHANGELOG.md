@@ -6,6 +6,38 @@ entry here.
 
 ## [Unreleased]
 
+
+## [1.3.3] - 2026-12-12
+
+PxC no longer opens a new connection to ComfyUI every second, Layout to Image templates keep their prompt, and PxC can
+start ComfyUI for you.
+
+### Updating from 1.3.2
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.3-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.3-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+- **Linux with PhotoCraft as an AppImage:** run `./setup-linux.sh` once more, so it finds the AppImage and repairs the
+  menu entries.
+
+### Added
+- **PxC can start ComfyUI for you**: gear ▸ Other settings ▸ **ComfyUI start file**: choose the file you start ComfyUI with (for the portable ComfyUI `run_nvidia_gpu.bat`), press **Start ComfyUI**, or tick **Start ComfyUI when PxC starts**. Only for ComfyUI on this computer; off by default.
+- **Linux: PhotoCraft as an AppImage works on the first try**: the setup finds the AppImage through PhotoCraft's own menu entry (start it once) or in `/usr/bin`, offers to make it executable, checks that it starts and names the fix (FUSE missing, wrong processor, a drive that allows no programs), and asks with your desktop's own file dialog.
+
+### Changed
+- **Faster start of a run without a selection** (Edit, Refine, Image to image and the like): PxC reads the picture straight from PhotoCraft without opening a temporary copy, so there is no short flicker of an extra tab.
+- **Ideogram 4.6: the prompt checkbox is now called "Enable Magic Prompt"**, Ideogram's own name for its prompt writer (it was "Enhance my Prompt with LLM").
+
+### Fixed
+- **No more new connection to ComfyUI every second**: the ComfyUI dot now asks your system whether ComfyUI is still listening on its port, without connecting (it looked like a port scan in network monitors). ComfyUI is asked directly only once a minute, after it starts, and every 5 s when it runs on another computer. A closed ComfyUI still turns the dot red within a second.
+- **Layout to Image: Templates keep the prompt**: Save as… and Save current (overwrite) now save the prompt of the whole picture with the boxes, and Load puts it back (before, only the tags and the boxes were saved). Insert its boxes only leaves your prompt as it is.
+- **Layout window: typing in the box fields works like in the prompt field**: a click into the field of a box (after a double-click) no longer closes it, and the fields under the canvas (Text, caption, tags) and the tags of the whole picture keep their cursor; click, select, right-click Cut / Copy / Paste / Select all and Ctrl+Z / Ctrl+Y all work.
+- **Linux: a moved or updated AppImage** is found again at the next start, also in a subfolder of Downloads or Desktop.
+- **Linux: PhotoCraft's own menu entry no longer disappears** after the PxC setup (the PxC entry no longer names the AppImage).
+
 ## [1.3.2] - 2026-12-11
 
 A Linux fix only. On Windows and macOS nothing changed: you need not update.

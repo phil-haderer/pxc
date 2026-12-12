@@ -1,5 +1,5 @@
 # tags: release
-"""setup-windows.bat finds Python only when it is really there (bug report 26.11., docs/plan/setup-python.md): with
+"""setup-windows.bat finds Python only when it is really there (bug report 26.11., docs/archiv/setup-python.md): with
 only Python 3.10, the old py launcher prints its list of installed Pythons (" -3.10-64 *") instead of a path; the
 setup took that line as the Python, never said "not found" and printed "Created." for a venv that failed.
 Since 26.11. (choice B) Windows takes Python 3.10 too, like Linux; older ones count as "not found".

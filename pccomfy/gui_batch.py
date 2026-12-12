@@ -1,4 +1,4 @@
-"""Batch and the local queue in the window (docs/plan/speichern-queue-batch.md, steps 3 and 4; decisions of 12.11.).
+"""Batch and the local queue in the window (docs/archiv/speichern-queue-batch.md, steps 3 and 4; decisions of 12.11.).
 
 The window owns one jobqueue.QueueRunner (self.runner, made in gui.py). This mixin builds the batch dialog (⋯ menu: "Batch:
 open images", "Batch: folder…"), the dry-run dialog, the small windows in the look of the settings window, the hint at the

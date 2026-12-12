@@ -77,6 +77,10 @@ def main():
     assert app.v_mode.get() == "txt2img" and app.v_workflow.get() == "moss-image-t2i.json" and app.v_res.get() == 1280
     assert app.v_enhance.get() is False and "Qwen 3.5 9B" in app.tt_enhance.text      # which text model writes the prompt (starts off)
     assert app.cb_enhance["text"] == "Enhance my Prompt with LLM" and "Qwen 3.5 9B" in app.tt_enhance.text   # name only in the tooltip
+    app.v_model.set("ideogram46"); app.v_mode.set("edit"); app._on_model()
+    assert app.cb_enhance["text"] == "Enable Magic Prompt"           # Ideogram 4.6 names its writer (user 11.12.)
+    app.v_model.set("moss"); app.v_mode.set("txt2img"); app._on_model()
+    assert app.cb_enhance["text"] == "Enhance my Prompt with LLM"    # and back for the others
     assert app.v_turbo.get() is False and app.cb_turbo["text"] == "Turbo LoRA" and app.v_lora_str.get() == 1.0   # DMD2 starts off (user 29.10.)
     assert list(models.MOSS.modes) == ["txt2img", "layout"]                                                       # Fill off (not good enough), Expand parked 29.10.
     assert [c["text"] for c in app.stage_cbs][:2] == ["UltraReal LoRA", "Skip-layer guidance (SLG)"]

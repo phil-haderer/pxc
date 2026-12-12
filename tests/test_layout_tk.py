@@ -223,14 +223,75 @@ def main():
         got = app._layout_get()["boxes"][1]
         assert got["text"] == "WINTER 1963" and got["desc"] == b["desc"] and app._ly_inline is None, got
         # an object box: its description, also from a double-click on its row in the list
+        # no pump before typing: in the parallel full run another test's window can take the focus, and the field's
+        # FocusOut ends the edit (red once on 12.12.); the double-click opens the field at once
         app._ly_list_double(types.SimpleNamespace(x=5, y=int(app.lb_ly.bbox("1.0")[1]) + 2))
-        pump(app, 2)
         assert app._ly_sel == 0 and app._ly_inline[3] == "desc"
+        # a click into the open field keeps it (user 12.12.: it closed; the window took the keys for a moment), also
+        # after the short wait of its FocusOut check
+        t_in = app._ly_inline[0]
+        t_in.event_generate("<ButtonPress-1>", x=5, y=5)
+        t_in.event_generate("<ButtonRelease-1>", x=5, y=5)
+        t0 = time.time()
+        while time.time() - t0 < 0.15:
+            app.root.update()
+        assert app._ly_inline is not None and app._ly_inline[0] is t_in
+        # a field that has the keys keeps them on its own click: the window does not force the focus (cursor stays)
+        calls, real_focus = [], app._ly_focus
+        app._ly_focus = lambda w: calls.append(w)
+        t_in.focus_set()
+        app.root.update()
+        t_in.event_generate("<ButtonPress-1>", x=6, y=5)
+        t_in.event_generate("<ButtonRelease-1>", x=6, y=5)
+        app._ly_focus = real_focus
+        assert not calls, calls
         app._ly_inline[0].delete("1.0", "end")
         app._ly_inline[0].insert("1.0", "red neon\nletters")
         app._ly_end_edit(keep=True)
         pump(app, 2)
         assert app._layout_get()["boxes"][0]["desc"] == "red neon\nletters" and app._ly_inline is None
+        # the field in a box closes when another field of the window gets the keys, and that field keeps them (user
+        # 12.12.: the tags of the whole picture lost the keys to the canvas); Tk's focus is pinned, the full run's other
+        # windows cannot take it
+        app._ly_edit_box(0)
+        t_in, calls, real_focus = app._ly_inline[0], [], app._ly_focus
+        app._ly_focus = lambda w: calls.append(w)
+        app.root.focus_get = lambda: app.e_ly_meta
+        app._ly_inline_left(t_in)
+        t0 = time.time()
+        while time.time() - t0 < 0.15:
+            app.root.update()
+        del app.root.focus_get
+        app._ly_focus = real_focus
+        assert app._ly_inline is None and app.cv_ly not in calls, calls
+        # Ctrl+Z / Ctrl+Y in the one-line fields (user 12.12.): typing in one go is one step, a pause starts the next
+        app._ly_choose(0)
+        pump(app, 2)
+        tags, un = app.e_ly["tags"], app.un_ly["tags"]
+        un.UNDO_GAP = 10.0
+        app.v_ly_tags.set("")
+        for word in ("m", "me", "metal"):
+            app.v_ly_tags.set(word)
+        un.at -= 20                                           # a pause
+        app.v_ly_tags.set("metal, glossy")
+        assert app._layout_get()["boxes"][0]["tags"] == "metal, glossy"
+        un.do_undo()
+        assert app.v_ly_tags.get() == "metal" and app._layout_get()["boxes"][0]["tags"] == "metal"
+        un.do_redo()
+        assert app.v_ly_tags.get() == "metal, glossy"
+        un.do_undo()
+        un.do_undo()
+        assert app.v_ly_tags.get() == ""
+        assert tags.bind("<Control-z>") and tags.bind("<Control-y>") and tags.bind("<Control-Shift-Z>")
+        app.v_ly_meta.set("poster")
+        app.un_ly["meta"].do_undo()
+        assert app.v_ly_meta.get() == ""
+        app._ly_choose(1)                                     # another box: its fields start without steps
+        pump(app, 2)
+        assert not app.un_ly["tags"].undo
+        app._ly_choose(0)
+        # every plain field draws a white cursor (clam drew it black on the dark field, user 12.12.)
+        assert gui.ttk.Style().lookup("TEntry", "insertcolor") == gui.FG
         app._ly_choose(0)
         # Ctrl+C / Ctrl+V: a copy centred under the mouse
         n = len(app._layout_get()["boxes"])
@@ -272,10 +333,27 @@ def main():
         assert [e["label"] for e in app._ly_tpl_menus[0].entries if e["type"] != "separator"] == [
             "Load (replaces everything)", "Insert its boxes only", "Save current (overwrite)", "Delete template"]
         n = len(app._layout_get()["boxes"])
+        # the template keeps the main prompt (user 12.12.): Insert leaves the field alone, Load puts it back
+        saved_prompt = app.t_ly_prompt.get("1.0", "end-1c")
+        assert lay.saved(cfgmod.get_setting)["poster"]["prompt"] == saved_prompt and saved_prompt
+        app._ly_put_prompt("something else")
+        assert app.t_prompt.get("1.0", "end-1c") == "something else"
         app._ly_insert("poster")
         assert len(app._layout_get()["boxes"]) == 2 * n
+        assert app.t_ly_prompt.get("1.0", "end-1c") == "something else"
         app._ly_load("poster")
         assert len(app._layout_get()["boxes"]) == n
+        assert app.t_ly_prompt.get("1.0", "end-1c") == saved_prompt == app.t_prompt.get("1.0", "end-1c")
+        app._ly_load("poster")                               # the same layout again: the prompt still comes back
+        assert app.t_prompt.get("1.0", "end-1c") == saved_prompt
+        # an old template without a prompt empties the field (user 12.12.)
+        old = dict(cfgmod.get_setting(lay.SETTING_SAVED, {}))
+        old["no prompt"] = {"meta": "", "boxes": []}
+        cfgmod.set_setting(lay.SETTING_SAVED, old)
+        app._ly_load("no prompt")
+        assert app.t_ly_prompt.get("1.0", "end-1c") == "" == app.t_prompt.get("1.0", "end-1c")
+        app._ly_load("poster")
+        lay.delete_named(cfgmod.get_setting, cfgmod.set_setting, "no prompt")
         # the name and the questions in PxC windows, not Windows dialogs (user 1.12. evening)
         app._ly_save_as()
         pump(app, 3)

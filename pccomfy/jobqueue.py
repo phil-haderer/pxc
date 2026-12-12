@@ -1,4 +1,4 @@
-"""The local job queue that serves Batch (docs/plan/speichern-queue-batch.md, steps 3 and 4; decisions of 12.11.).
+"""The local job queue that serves Batch (docs/archiv/speichern-queue-batch.md, steps 3 and 4; decisions of 12.11.).
 
 Variant A: the queue lives on this PC only (``data/queue.json`` plus the input pictures as PNG in ``data/queue/``), ComfyUI
 stays as it is, and at most ONE job of this plugin is at ComfyUI at a time (one runner thread that waits for each job), so

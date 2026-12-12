@@ -1,5 +1,5 @@
 # tags: queue, window
-"""Batch and the queue in the window (12.11., docs/plan/speichern-queue-batch.md steps 3-4; gui_batch.py): the three new entries
+"""Batch and the queue in the window (12.11., docs/archiv/speichern-queue-batch.md steps 3-4; gui_batch.py): the three new entries
 of the footer menu, the batch dialog (refuses other functions and BBOX, counts a folder, its checkboxes, Start hands the
 runner the request Generate would send), the dry-run dialog, the queue window and its buttons, "At ComfyUI", Generate locked
 while a batch is on, the hint at the bar, the "jobs of others ahead" poll of Generate, the owner name setting. Hidden real

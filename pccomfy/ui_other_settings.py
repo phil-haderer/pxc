@@ -12,7 +12,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from . import comfyaddr, jobqueue, savefile, spacing
+from . import comfyaddr, comfystart, jobqueue, savefile, spacing
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 
@@ -430,6 +430,69 @@ class OtherSettingsMixin:
         self.lbl_comfy_note = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
         self._comfy_seq = 0      # the note below is packed only while it has text (no empty line, user 6.11.)
         self._comfy_address_check(apply=False)          # shows at once whether the address in use answers
+        self._comfy_start_row(parent)
+
+    # ---- the ComfyUI start file (user 11.12., "A: Startdatei wählen") ----
+
+    def _comfy_start_row(self, parent):
+        """"ComfyUI start file": the file the user starts ComfyUI with, Choose and Start, and the tick "Start ComfyUI when PxC starts"."""
+        box = ttk.Frame(parent)
+        box.pack(side="top", fill="x", padx=14, pady=(10, 0))
+        ttk.Label(box, text="ComfyUI start file", style="SetText.TLabel").pack(anchor="w")
+        row = ttk.Frame(box)
+        row.pack(fill="x", pady=(4, 0))
+        self.v_comfy_start = tk.StringVar(value=comfystart.start_file())
+        ent = ttk.Entry(row, textvariable=self.v_comfy_start, width=36)
+        ent.pack(side="left")
+        ent.bind("<Return>", lambda e: self._comfy_start_save())
+        ent.bind("<FocusOut>", lambda e: self._comfy_start_save())
+        ent.bind("<ButtonPress-1>", lambda e: idle(ent, self._force_focus, ent), add="+")
+        b_pick = ttk.Button(row, text="Choose…", style="SetSmall.TButton", command=self._comfy_start_pick)
+        b_pick.pack(side="left", padx=(8, 0))
+        Tooltip(b_pick, "The file you start ComfyUI with: for the portable ComfyUI e.g. run_nvidia_gpu.bat in its folder.")
+        self.b_comfy_start = ttk.Button(row, text="Start ComfyUI", style="SetSmall.TButton", command=self._comfy_start_now)
+        self.b_comfy_start.pack(side="left", padx=(8, 0))
+        Tooltip(self.b_comfy_start, "Runs the start file now. PxC connects as soon as ComfyUI answers. Only for ComfyUI on this computer.")
+        self.v_comfy_auto = tk.BooleanVar(value=comfystart.autostart_on())
+        cb = ttk.Checkbutton(box, text="Start ComfyUI when PxC starts (if it is not running)", variable=self.v_comfy_auto,
+                             style="SetText.TCheckbutton", command=self._comfy_start_save)
+        cb.pack(anchor="w", pady=(6, 0))
+        self.lbl_comfy_start = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
+        self.lbl_comfy_start.pack(anchor="w", pady=(4, 0))
+        self._comfy_start_show()
+
+    def _comfy_start_show(self, text: str = "", bad: bool = False):
+        try:
+            self.lbl_comfy_start.configure(text=text, style=SET_STYLES["red" if bad else "muted"])
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _comfy_start_save(self):
+        """Keeps the file (cleaned of quotes) and the tick in settings.json; an empty field forgets the file."""
+        path = self.v_comfy_start.get().strip().strip('"')
+        cfgmod.set_setting(comfystart.KEY_FILE, path or None)
+        cfgmod.set_setting(comfystart.KEY_AUTO, True if self.v_comfy_auto.get() and path else None)
+        if self.v_comfy_auto.get() and not path:
+            self.v_comfy_auto.set(False)
+        ok, msg = comfystart.check_file(path)
+        self._comfy_start_show("" if not path else f"✓ {msg}" if ok else f"✗ {msg}", bad=bool(path) and not ok)
+
+    def _comfy_start_pick(self):
+        from tkinter import filedialog
+        cur = self.v_comfy_start.get().strip().strip('"')
+        types = [("Start file", "*.bat *.cmd *.exe")] if comfystart.IS_WINDOWS else [("Start file", "*.sh"), ("All files", "*")]
+        path = self._dialog(filedialog.askopenfilename, title="The file you start ComfyUI with", filetypes=types,
+                            initialdir=str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else None)
+        if path:
+            self.v_comfy_start.set(str(Path(path)))
+            self._comfy_start_save()
+
+    def _comfy_start_now(self):
+        self._comfy_start_save()
+        ok, msg = comfystart.start(url=self.comfy.url)
+        self._comfy_start_show(msg, bad=not ok)
+        if ok:
+            self._status("Starting ComfyUI …")
 
     URL_HISTORY_MAX = 10
 

@@ -125,6 +125,63 @@ LAYOUT_TYPE_TIPS = {"object": "A thing or a background area.", "character": "A p
                     "text": "Words that appear in the picture: type them in Text."}
 
 
+class _EntryUndo:
+    """Ctrl+Z / Ctrl+Y (also Ctrl+Shift+Z) in a one-line field of the Layout window (user 12.12.: "strg + z soll auch in
+    diesen feldern gehen"; ttk fields have no undo of their own). Typing within UNDO_GAP seconds is one step, like the
+    prompt field. `reset()` forgets the steps (another box is shown in the field)."""
+
+    UNDO_GAP = 0.8
+    LIMIT = 100
+
+    def __init__(self, entry, var):
+        import time
+        self._time = time.monotonic
+        self.entry, self.var = entry, var
+        self.undo, self.redo = [], []
+        self.last, self.at, self.busy = var.get(), 0.0, False
+        var.trace_add("write", lambda *a: self._changed())
+        for seq, fn in (("<Control-z>", self.do_undo), ("<Control-Z>", self.do_undo),     # Z: Caps Lock
+                        ("<Control-Shift-Z>", self.do_redo), ("<Control-y>", self.do_redo), ("<Control-Y>", self.do_redo)):
+            hostos.bind_shortcut(entry, seq, lambda e, f=fn: (f(), "break")[1])
+
+    def reset(self):
+        self.undo, self.redo, self.last, self.at = [], [], self.var.get(), 0.0
+
+    def _changed(self):
+        try:
+            now = self.var.get()
+        except tk.TclError:
+            return
+        if self.busy or now == self.last:
+            self.last = now
+            return
+        t = self._time()
+        if not self.undo or t - self.at > self.UNDO_GAP:      # a new step; typing on joins the open one
+            self.undo.append(self.last)
+            del self.undo[:-self.LIMIT]
+        self.redo.clear()
+        self.last, self.at = now, t
+
+    def _put(self, value: str):
+        self.busy = True
+        try:
+            self.var.set(value)
+            self.entry.icursor("end")
+        finally:
+            self.busy = False
+        self.last, self.at = value, 0.0
+
+    def do_undo(self):
+        if self.undo:
+            self.redo.append(self.var.get())
+            self._put(self.undo.pop())
+
+    def do_redo(self):
+        if self.redo:
+            self.undo.append(self.var.get())
+            self._put(self.redo.pop())
+
+
 class _Hint:
     """A grey hint inside an empty field, gone as soon as the field has any text, also while it has the keyboard (sixth
     round, user 1.12. evening: the freshly drawn box gets the keys in its caption field and showed no hint; like KJNodes).
@@ -357,6 +414,7 @@ class LayoutWinMixin:
         Tooltip(e, LAYOUT_META_TIP)
         self.v_ly_meta.trace_add("write", lambda *a: self._ly_whole_changed())
         self.ph_ly = {"meta": _Hint(e, self.v_ly_meta, LAYOUT_META_HINT, self._ly_focus)}
+        self.un_ly = {"meta": _EntryUndo(e, self.v_ly_meta)}
 
         # the canvas and the list of the boxes
         mid = ttk.Frame(body)
@@ -446,6 +504,7 @@ class LayoutWinMixin:
             ent.bind("<Return>", lambda e: (self.cv_ly.focus_set(), "break")[1])
             self.e_ly[key] = ent
             self.ph_ly[key] = _Hint(ent, var, hint, self._ly_focus)
+            self.un_ly[key] = _EntryUndo(ent, var)
 
         # the JSON of the whole layout (3B: generated here, editable): "Show JSON" opens it, "Copy JSON" beside it
         # (user 1.12. evening)
@@ -873,9 +932,29 @@ class LayoutWinMixin:
         for key in ("<Control-Return>", "<Control-KP_Enter>"):
             hostos.bind_shortcut(t, key, lambda ev: (self._ly_end_edit(keep=True), "break")[1])
         t.bind("<Escape>", lambda ev: (self._ly_end_edit(keep=False), "break")[1])
-        t.bind("<FocusOut>", lambda ev: self._ly_end_edit(keep=True))
+        t.bind("<FocusOut>", lambda ev, w=t: self._ly_inline_left(w))
         t.mark_set("insert", "end-1c")        # the cursor at the end, nothing selected (user 1.12.)
         self._ly_focus(t)
+
+    def _ly_inline_left(self, t):
+        """The field in a box lost the keys: it closes (keeping what was typed) only when another field or the canvas of
+        PxC has them a moment later. Its own right-click menu, a Windows round trip or another program leave it open
+        (user 12.12.: a click into the field closed it)."""
+        def check():
+            got = self.__dict__.get("_ly_inline")
+            if not got or got[0] is not t:
+                return
+            try:
+                now = self.root.focus_get()
+                top = now.winfo_toplevel() if now is not None else None
+            except (tk.TclError, KeyError, AttributeError):
+                return
+            if now is not None and now is not t and top in (getattr(self, "_layout_win", None), self.root):
+                self._ly_end_edit(keep=True)
+        try:
+            self.root.after(60, check)
+        except tk.TclError:
+            pass
 
     def _ly_end_edit(self, keep: bool):
         got = self.__dict__.get("_ly_inline")
@@ -883,6 +962,11 @@ class LayoutWinMixin:
             return
         self._ly_inline = None
         t, item, i, key = got[:4]
+        try:
+            now = self.root.focus_get()
+        except (tk.TclError, KeyError):
+            now = None
+        to_canvas = now is None or now is t       # a field clicked meanwhile keeps the keys (user 12.12.: tags field)
         try:
             val = t.get("1.0", "end-1c")
             self.cv_ly.delete(item)
@@ -893,7 +977,8 @@ class LayoutWinMixin:
         if keep and i < len(boxes) and boxes[i][key] != val:
             self._ly_last_edit = None
             self._ly_change_box(i, **{key: val})
-        self._ly_focus(self.cv_ly)
+        if to_canvas:
+            self._ly_focus(self.cv_ly)
 
     # ---------- copy and paste (Ctrl+C / Ctrl+V, like the KJNodes box editor, user 1.12.) ----------
 
@@ -1128,9 +1213,13 @@ class LayoutWinMixin:
         self._ly_filling = True
         try:
             self.v_ly_type.set(b["type"] if b else "object")
+            shown = getattr(self, "_ly_fields_box", None)
             for var, key in ((self.v_ly_desc, "desc"), (self.v_ly_text, "text"), (self.v_ly_tags, "tags")):
                 if var.get() != (b[key] if b else ""):
                     var.set(b[key] if b else "")
+                if shown != self._ly_sel and key in getattr(self, "un_ly", {}):
+                    self.un_ly[key].reset()          # another box: Ctrl+Z in its fields goes no further back
+            self._ly_fields_box = self._ly_sel
             m = self._model()
             known = lay.MODEL_TYPES.get(m.key if m else "", lay.TYPES)
             for k, rb in self.rb_ly_types.items():
@@ -1723,21 +1812,56 @@ class LayoutWinMixin:
             return
         self._ly_overwrite(name)
 
-    def _ly_overwrite(self, name: str):
+    def _ly_prompt_now(self) -> str:
+        """The main prompt as it stands: the Layout window's field, else the PxC window's."""
+        for name in ("t_ly_prompt", "t_prompt"):
+            try:
+                return getattr(self, name).get("1.0", "end-1c")
+            except (tk.TclError, AttributeError):
+                pass
+        return ""
+
+    def _ly_put_prompt(self, text: str):
+        """`text` becomes the main prompt: in the Layout window's field (one Ctrl+Z step) and the PxC window's."""
+        t = getattr(self, "t_ly_prompt", None)
         try:
-            lay.save_named(cfgmod.get_setting, cfgmod.set_setting, name, self._layout_get())
+            if t is not None and self._alive(getattr(self, "_layout_win", None)):
+                if t.get("1.0", "end-1c") != text:
+                    t.edit_separator()
+                    t.delete("1.0", "end")
+                    t.insert("1.0", text)
+                    t.edit_separator()
+                    self._ly_prompt_ph()
+                self._ly_prompt_changed()
+                return
+            p = self.t_prompt
+            was = str(p.cget("state"))
+            p.configure(state="normal")
+            p.delete("1.0", "end")
+            p.insert("1.0", text)
+            p.configure(state=was)
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _ly_overwrite(self, name: str):
+        """Save as… and Save current (overwrite): the layout and the main prompt (user 12.12.)."""
+        try:
+            lay.save_named(cfgmod.get_setting, cfgmod.set_setting, name, self._layout_get(), self._ly_prompt_now())
         except (ValueError, OSError) as e:
             self._status(str(e), error=True)
 
     def _ly_load(self, name: str):
+        """Load (replaces everything): the tags, the boxes and the main prompt; an old template without one empties the
+        field (user 12.12.)."""
         got = lay.saved(cfgmod.get_setting).get(name)
         if got is not None:
             self._ly_last_edit = None
             self._ly_sel = 0 if got["boxes"] else None
             self._layout_set(got)
+            self._ly_put_prompt(got.get("prompt", ""))
 
     def _ly_insert(self, name: str):
-        """The template's boxes after the boxes there are (its canvas tags are left out)."""
+        """The template's boxes after the boxes there are (its canvas tags and its prompt are left out)."""
         got = lay.saved(cfgmod.get_setting).get(name)
         if not got or not got["boxes"]:
             return
@@ -1757,7 +1881,12 @@ class LayoutWinMixin:
         w = e.widget
         self._ly_color_outside(e)
         if _is_field(w, ("Entry", "TEntry", "Text", "TCombobox", "Listbox")):
-            self._ly_focus(w)
+            try:
+                has = self._layout_win.focus_get() is w
+            except (tk.TclError, KeyError, AttributeError):
+                has = False
+            if not has:                   # a field that has the keys keeps them: its own click sets the cursor (user 12.12.)
+                self._ly_focus(w)
         elif w is not self.cv_ly:
             self._ly_focus(self.cv_ly)
 
@@ -1804,8 +1933,9 @@ class LayoutWinMixin:
 
     def _ly_focus(self, widget):
         try:
-            self._layout_win.focus_force()
-            widget.focus_set()
+            # straight to the widget: forcing the window first took the keys from the field for a moment, which closed the
+            # field in a box and lost the cursor of the fields under the canvas (user 12.12.)
+            widget.focus_force()
         except (tk.TclError, AttributeError):
             return
         # Tk's focus alone is not enough on Windows: after a run Windows had no window in front and the keys went nowhere

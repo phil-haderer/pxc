@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import os
 import socket
+import time
 
-from . import comfyaddr, models, photocraft
+from . import comfyaddr, comfystart, models, photocraft
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 
@@ -12,7 +13,11 @@ from .gui_common import __all__ as _ALL  # noqa: F401
 WATCH_MS = 1000       # how often the window asks PhotoCraft's control port (Linux: closing with PhotoCraft; 7.11.: 5 s took ~12 s, now ~2-3 s)
 COMFY_FAILS_REFUSED = 1   # no connection at all (nothing listens: ComfyUI was closed) turns it red at once: about 0.6 s connect + COMFY_WATCH_MS (user 12.11.)
 COMFY_FAILS_RED = 3     # failed probes in a row (timeouts etc.) before a ComfyUI that was up turns red (a big model loading can block the answer for seconds, user 11.11.)
-COMFY_WATCH_MS = 1000   # how often the ComfyUI dot asks the server whether it is still there (tester 5.11.: 5 s felt slow)
+COMFY_WATCH_MS = 1000   # how often the ComfyUI dot looks (tester 5.11.: 5 s felt slow); on this computer it reads the system's list of
+                        # listening ports, no connection (user 12.12.: a connection every second looked like a port scan)
+COMFY_CHECK_S = 60.0    # ComfyUI on this computer still listens: it is asked for real this often anyway (it may hang while listening)
+COMFY_ASK_S = 5.0       # ComfyUI on another computer, or the list cannot see it (WSL, Docker), or it listens but did not answer:
+                        # asked for real this often (user 12.12.: "bei comfy auf anderem pc alle 5 sekunden fragen reicht")
 
 
 def show_comfy(app, up: bool, read):
@@ -36,26 +41,68 @@ class StateMixin:
         self._comfy_up = ok
         self._comfy_read = None             # not read yet: the dot turns green when refresh() has read the lists
         show_comfy(self, ok, None)
+        if comfystart.should_autostart(self.comfy.url, ok):          # "Start ComfyUI when PxC starts" (user 11.12.)
+            started, msg = comfystart.start(url=self.comfy.url)
+            if hasattr(self, "_status"):
+                self._status(msg, error=not started)
         if hasattr(self, "_apply_start_state"):     # the empty window's sentence follows the probe at once (ui_settings "no_comfy")
             self._apply_start_state(fit=False)
 
     def _watch_comfy(self):
-        """The dot at the bottom left follows ComfyUI while the window is open: every COMFY_WATCH_MS a short question on a fresh
-        connection (in a thread), so a ComfyUI that was closed turns it red and a started one turns it green (user 4.11.)."""
+        """The dot at the bottom left follows ComfyUI while the window is open (user 4.11.), every COMFY_WATCH_MS (_comfy_look)."""
         if os.environ.get("PCCOMFY_NO_WATCH"):
             return
-        # not during a run (user 10.12., "Immer an, kein Häkchen"): /system_stats asks ComfyUI for the GPU memory, which with
-        # Qwen Image 2.1 on 8 GB can deadlock the sampler that is moving its KV cache (ComfyUI issue #17435,
-        # docs/plan/qwen-haenger.md); the run reports a lost ComfyUI itself over the WebSocket, the dot asks again after it
-        if not getattr(self, "_watching", False) and not getattr(self, "_running", False):
-            self._watching, url = True, self.comfy.url
-
-            def work():
-                ok, _msg, refused = comfyaddr.probe_ex(url, 2.0)
-                self._watching = False
-                self.events.put(("alive", (url, ok, refused)))
-            threading.Thread(target=work, daemon=True).start()
+        self._comfy_look()
         self.root.after(COMFY_WATCH_MS, self._watch_comfy)
+
+    def _comfy_look(self):
+        """One look, way E (user 12.12.). ComfyUI on this computer: the system's list of listening ports (comfyaddr.listen_key,
+        no connection, well under 1 ms): nothing listens on its port = closed, red within a second, also when ComfyUI still
+        runs but takes no connections any more (3.11.); a new program on the port is asked for real once (is it ComfyUI, does
+        it answer), the same one again every COMFY_CHECK_S. Another computer, or a list that cannot see it: asked every
+        COMFY_ASK_S. Every real question goes on a fresh connection to /queue (_comfy_ask)."""
+        url = self.comfy.url
+        if getattr(self, "_comfy_look_url", None) != url:          # first look, or a new address: start over
+            self._comfy_look_url, self._comfy_key, self._comfy_seen = url, None, False
+            self._comfy_table_off, self._comfy_asked = False, -1e9
+        key = None if self._comfy_table_off else comfyaddr.listen_key(url)
+        now = time.monotonic()
+        if key is None:
+            if now - self._comfy_asked >= COMFY_ASK_S:
+                self._comfy_ask(url, None)
+            return
+        if not key:
+            if not self._comfy_seen and getattr(self, "_comfy_up", False):
+                # it answered but was never in the list (forwarded from WSL or Docker, another address family): ask; an
+                # answer switches the list off for this address (_comfy_ask)
+                if now - self._comfy_asked >= COMFY_ASK_S:
+                    self._comfy_ask(url, key)
+                return
+            self._comfy_key = key
+            self._comfy_alive(url, False, True)                         # nothing listens: ComfyUI was closed
+            return
+        old, self._comfy_key, self._comfy_seen = self._comfy_key, key, True
+        if old and key != old:
+            self._comfy_up, self._comfy_read = False, None              # another program now: read anew once it answers
+        calm = getattr(self, "_comfy_up", False) and not getattr(self, "_comfy_fails", 0)      # up, and the last question answered
+        if key != old or now - self._comfy_asked >= (COMFY_CHECK_S if calm else COMFY_ASK_S):
+            self._comfy_ask(url, key)
+
+    def _comfy_ask(self, url: str, key):
+        """A real question on a fresh connection (/queue, in a thread). Not during a run (user 10.12., "Immer an, kein Häkchen":
+        a question to ComfyUI while Qwen Image 2.1 samples on 8 GB can deadlock it, ComfyUI issue #17435,
+        docs/plan/qwen-haenger.md; the run reports a lost ComfyUI itself over the WebSocket), not while one is on its way."""
+        if getattr(self, "_watching", False) or getattr(self, "_running", False):
+            return
+        self._watching, self._comfy_asked = True, time.monotonic()
+
+        def work():
+            ok, _msg, refused = comfyaddr.probe_ex(url, 2.0, path="/queue")
+            if ok and key is not None and not key:
+                self._comfy_table_off = True        # it answers although the list shows nobody: the list cannot see it here
+            self._watching = False
+            self.events.put(("alive", (url, ok, refused)))
+        threading.Thread(target=work, daemon=True).start()
 
     def _comfy_alive(self, url: str, ok: bool, refused: bool = False):
         """The answer of _watch_comfy. A ComfyUI that comes back is read again (lists, files); an old address is ignored.

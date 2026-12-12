@@ -338,24 +338,34 @@ def save_last(set_setting, layout: dict) -> None:
     set_setting(SETTING_LAST, clean(layout))
 
 
+def clean_template(raw) -> dict:
+    """A saved template: the layout and the main prompt of the whole picture (user 12.12.: Templates kept only meta and
+    the boxes); an old template without a prompt gets "" (its Load empties the field, user 12.12.)."""
+    out = clean(raw)
+    prompt = raw.get("prompt", "") if isinstance(raw, dict) else ""
+    out["prompt"] = prompt if isinstance(prompt, str) else ""
+    return out
+
+
 def saved(get_setting) -> dict:
-    """{name: layout} of the layouts saved under a name (a broken one is left out)."""
+    """{name: template} of the layouts saved under a name, each with its "prompt" (a broken one is left out)."""
     out = {}
     raw = get_setting(SETTING_SAVED, {}) or {}
     for name, lay in (raw.items() if isinstance(raw, dict) else ()):
         try:
-            out[str(name)] = clean(lay)
+            out[str(name)] = clean_template(lay)
         except ValueError:
             pass
     return dict(sorted(out.items(), key=lambda kv: kv[0].lower()))
 
 
-def save_named(get_setting, set_setting, name: str, layout: dict) -> None:
+def save_named(get_setting, set_setting, name: str, layout: dict, prompt: str = "") -> None:
+    """Keeps `layout` and the main `prompt` under `name`."""
     name = " ".join(str(name).split())
     if not name:
         raise ValueError("Type a name for the layout.")
     raw = dict(get_setting(SETTING_SAVED, {}) or {})
-    raw[name] = clean(layout)
+    raw[name] = {**clean(layout), "prompt": str(prompt or "")}
     set_setting(SETTING_SAVED, raw)
 
 

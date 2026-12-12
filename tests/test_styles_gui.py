@@ -132,7 +132,7 @@ def empty_click_checks(app):
 
 
 def style_box_checks(app, groups):
-    """The window wishes of 21.11. (docs/plan/fenster-wuensche-21-11.md): Custom prompts as a list in the box (2A), no status
+    """The window wishes of 21.11. (docs/archiv/fenster-wuensche-21-11.md): Custom prompts as a list in the box (2A), no status
     message on a style or a saved prompt, an old plain message goes (3), a style replaces an untouched prompt (4A), the
     right-click menus of a tile and of a saved prompt."""
     from pccomfy import custom_prompts, stylegrid

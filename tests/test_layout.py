@@ -91,6 +91,17 @@ def logic_checks():
     assert list(lay.saved(get)) == ["b", "Poster A"]
     lay.delete_named(get, put, "b")
     assert list(lay.saved(get)) == ["Poster A"]
+    # a template keeps the main prompt too (user 12.12.); an old one without it loads with "" (Load empties the field)
+    assert lay.saved(get)["Poster A"]["prompt"] == ""
+    lay.save_named(get, put, "Poster A", layout, "vintage travel poster, warm dusk light")
+    got = lay.saved(get)["Poster A"]
+    assert got["prompt"] == "vintage travel poster, warm dusk light" and got["boxes"] == lay.clean(layout)["boxes"]
+    assert "prompt" not in lay.clean(got) and "prompt" not in lay.to_json(got)    # layout_last and the JSON stay without it
+    store[lay.SETTING_SAVED]["old"] = {"meta": "m", "boxes": []}
+    store[lay.SETTING_SAVED]["odd"] = {"meta": "m", "boxes": [], "prompt": 7}
+    assert lay.saved(get)["old"]["prompt"] == "" and lay.saved(get)["odd"]["prompt"] == ""
+    for n in ("old", "odd"):
+        lay.delete_named(get, put, n)
     store[lay.SETTING_LAST] = {"boxes": "broken"}
     assert lay.load_last(get) == lay.new_layout()
 

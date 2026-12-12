@@ -1581,7 +1581,7 @@ class ModeMixin:
         # the model's name only in the tooltip, never in the checkbox (user 30.10.); one short line (user 18.11., choice C)
         samples = any(workflows_writer_samples(t) for t in self._wf_templates())      # Fibo: no Reroll prompt, no sentence
         self.tt_enhance.text = enhance_tip(self.v_model.get(), name, samples)
-        self.cb_enhance.configure(text="Enhance my Prompt with LLM")
+        self.cb_enhance.configure(text=enhance_label(self.v_model.get()))
         self._sync_enhance_fixed()       # Ideogram: its own tip over the one just set
         has_lora = self._has_lora_switch()
         variant = self._variant()

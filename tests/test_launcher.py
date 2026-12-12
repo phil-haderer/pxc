@@ -240,7 +240,7 @@ def flatpak_checks():
     assert launcher.is_flatpak(exe) and not launcher.is_flatpak("/x/flatpak") and not launcher.is_flatpak("")
     # a shortcut for it is accepted (nothing to look up on disk)
     folder = tempfile.mkdtemp()
-    assert launcher.create_desktop_entry(exe, folder=folder).read_text(encoding="utf-8").count("flatpak:ai.storyteller.photocraft") == 1
+    assert "flatpak" not in launcher.create_desktop_entry(exe, folder=folder).read_text(encoding="utf-8")   # B2: path remembered
 
 
 def desktop_checks():
@@ -254,8 +254,9 @@ def desktop_checks():
     assert text.startswith("[Desktop Entry]\n") and text.endswith("\n")
     assert lines["Type"] == "Application" and lines["Name"] == "PxC" and lines["Terminal"] == "false"
     assert lines["StartupWMClass"] == "pccomfy" and lines["Path"] == str(launcher.ROOT)
-    assert lines["Exec"].startswith('"/home/u/my app/.venv/bin/python" ') and lines["Exec"].endswith(' "/opt/photo craft/photocraft"')
-    assert '"--photocraft"' in lines["Exec"]
+    assert lines["Exec"].startswith('"/home/u/my app/.venv/bin/python" ') and lines["Exec"].endswith('pxc.pyw"')
+    # B2/B3 (laptop test 11.12.): no PhotoCraft path in Exec=, else PhotoCraft's AppRun skips and later deletes its own entry
+    assert "--photocraft" not in text and "photo craft" not in text
     folder = tempfile.mkdtemp()
     path = launcher.create_desktop_entry("/x/photocraft", folder=folder)
     assert path == Path(folder) / "pxc.desktop" and "Exec=" in path.read_text(encoding="utf-8")
@@ -507,6 +508,133 @@ def configured_path_checks():
     assert "# exe = " in example and r"data\config.toml" in example and "\n# port = 7878" in example
 
 
+def appimage_first_time_checks():
+    """AppImage on the first try (user 11.12.: "appimage muss auf anhieb gehen!", A1–A5 in docs/plan/linux.md):
+    the path is read from PhotoCraft's own menu entry, /usr/bin is searched, the execute bit is offered, the AppImage is
+    run once with --cli --version and a failure names its cause, the desktop's own file dialog is used, and a moved
+    AppImage is found anew with PxC's menu entry rewritten."""
+    tmp = Path(tempfile.mkdtemp())
+    apps, store = tmp / "applications", tmp / "Software" / "deep"
+    apps.mkdir()
+    store.mkdir(parents=True)
+    app = store / "photocraft-0.24.6-linux-x86_64.AppImage"
+    app.write_bytes(b"")
+    # A2: PhotoCraft's own entry (written by its AppRun), AppImageLauncher's, a stale one, PxC's own, an unrelated one
+    (apps / "ai.storyteller.photocraft.desktop").write_text(
+        f'[Desktop Entry]\nType=Application\nName=PhotoCraft\nExec="{app}" %F\n[Desktop Action New]\nExec=/x/photocraft.AppImage\n',
+        encoding="utf-8")
+    (apps / "appimagekit_ab12-PhotoCraft.desktop").write_text(
+        "[Desktop Entry]\nExec=/usr/bin/photocraft.appimage %F\n", encoding="utf-8")                 # the file is gone
+    (apps / launcher.DESKTOP_FILE).write_text(f"[Desktop Entry]\nExec=/usr/bin/python3 pxc.pyw --photocraft {app.as_posix()}\n",
+                                              encoding="utf-8")
+    (apps / "gimp.desktop").write_text("[Desktop Entry]\nExec=/usr/bin/gimp\n", encoding="utf-8")
+    assert launcher._exec_path(apps / "ai.storyteller.photocraft.desktop") == app, "Exec of [Desktop Entry], quotes removed"
+    assert launcher.from_menu_entries([apps, tmp / "missing"]) == [app], launcher.from_menu_entries([apps])
+    roots = launcher.linux_roots()
+    assert Path("/usr/bin") in roots and Path("/usr/local/bin") in roots, "an AppImage put into /usr/bin by hand"
+    user_dir = launcher.desktop_dirs()[0]
+    assert user_dir.name == "applications" and Path("/usr/share/applications") in launcher.desktop_dirs()
+
+    # the search: the menu entry's AppImage comes after PATH, before the folder search; one without execute bit is kept
+    real = (launcher.from_menu_entries, launcher.shutil.which, launcher.cfgmod.get_setting, launcher.linux_roots,
+            launcher._find_flatpak, os.environ.pop("PHOTOCRAFT", None))
+    try:
+        launcher.from_menu_entries = lambda dirs=None: [app]
+        launcher.shutil.which = lambda name: None
+        launcher.cfgmod.get_setting = lambda k, d=None: d
+        launcher.linux_roots = lambda: [tmp / "empty"]
+        launcher._find_flatpak = lambda: None
+        if sys.platform != "win32":
+            app.chmod(0o755)
+            assert launcher._find_photocraft_linux() == str(app)
+            app.chmod(0o644)
+            assert launcher._find_photocraft_linux() is None and launcher.NOT_EXECUTABLE == [app]
+    finally:
+        (launcher.from_menu_entries, launcher.shutil.which, launcher.cfgmod.get_setting, launcher.linux_roots,
+         launcher._find_flatpak) = real[:5]
+        if real[5] is not None:
+            os.environ["PHOTOCRAFT"] = real[5]
+    launcher.NOT_EXECUTABLE.clear()
+
+    # A1: the execute bit on his word
+    asked = []
+    assert launcher.offer_executable(app, ask=lambda q: asked.append(q) or False) is False and "not executable" in asked[0]
+    if sys.platform != "win32":
+        app.chmod(0o644)
+        assert launcher.offer_executable(app, ask=lambda q: True) is True and os.access(app, os.X_OK)
+    assert "chmod +x" in launcher.make_executable(tmp / "gone.AppImage")
+    assert launcher.yes_in_terminal("x?", read=lambda q: "", tty=True) is True, "Enter = yes"
+    assert launcher.yes_in_terminal("x?", read=lambda q: " J ", tty=True) is True
+    assert launcher.yes_in_terminal("x?", read=lambda q: "n", tty=True) is False
+    assert launcher.yes_in_terminal("x?", read=lambda q: "", tty=False) is None, "no terminal: no answer"
+
+    # A4: one run of the bundled CLI, a hint per cause
+    class R:
+        def __init__(self, code, out="", err=""):
+            self.returncode, self.stdout, self.stderr = code, out, err
+    calls = []
+    ok = lambda cmd, **kw: calls.append((cmd, kw)) or R(0, "photocraft-cli 0.24.6")
+    assert launcher.check_appimage(str(app), run=ok) == ""
+    assert calls[0][0] == [str(app), "--cli", "--version"] and calls[0][1]["timeout"] == 60
+    assert launcher.check_appimage("/usr/bin/photocraft", run=lambda *a, **k: 1 / 0) == "", "no AppImage: not run"
+    fuse = launcher.check_appimage(str(app), run=lambda c, **k: R(127, err="dlopen(): error loading libfuse.so.2"))
+    assert "libfuse2t64" in fuse and "fuse-libs" in fuse and "fuse2" in fuse, fuse
+    def raise_(e):
+        def run(c, **k):
+            raise e
+        return run
+    import errno
+    arch = launcher.check_appimage(str(app), run=raise_(OSError(errno.ENOEXEC, "Exec format error")), machine="aarch64")
+    assert "aarch64.AppImage" in arch and "another processor" in arch, arch
+    assert "noexec" in launcher.check_appimage(str(app), run=raise_(PermissionError(13, "denied")))
+    assert launcher.check_appimage(str(app), run=raise_(subprocess.TimeoutExpired("x", 60))) == "", "no answer: not blocked"
+    other = launcher.check_appimage(str(app), run=lambda c, **k: R(2, err="something broke"))
+    assert "exit code 2" in other and "something broke" in other
+
+    # A3: the desktop's own dialog, kdialog first on KDE, none without a display
+    have = lambda tools: (lambda name: f"/usr/bin/{name}" if name in tools else None)
+    disp = {"DISPLAY": ":0"}
+    z = launcher.native_dialog_cmd(tmp, which=have({"zenity", "kdialog"}), desktop="X-Cinnamon", env=disp)
+    assert z[:2] == ["zenity", "--file-selection"] and f"--filename={tmp}/" in z and any("*.AppImage" in a for a in z)
+    k = launcher.native_dialog_cmd(tmp, which=have({"zenity", "kdialog"}), desktop="KDE", env={"WAYLAND_DISPLAY": "w"})
+    assert k[0] == "kdialog" and "--getopenfilename" in k and str(tmp) in k
+    assert launcher.native_dialog_cmd(tmp, which=have({"kdialog"}), desktop="GNOME", env=disp)[0] == "kdialog"
+    assert launcher.native_dialog_cmd(tmp, which=have(set()), desktop="", env=disp) is None
+    assert launcher.native_dialog_cmd(tmp, which=have({"zenity"}), desktop="", env={}) is None, "no display"
+    assert launcher._ask_native(run=lambda c, **k: R(0, f"{app}\n"), cmd=["zenity"]) == (True, str(app))
+    assert launcher._ask_native(run=lambda c, **k: R(1), cmd=["zenity"]) == (True, None), "cancelled: no Tk after it"
+    assert launcher._ask_native(run=lambda c, **k: R(5), cmd=["zenity"]) == (False, None), "the tool failed: Tk asks"
+    assert launcher._ask_native(cmd=[]) == (False, None)
+
+    # B3: an entry of an older PxC loses exactly its --photocraft argument (both forms), the rest stays; never a new one
+    entry = apps / launcher.DESKTOP_FILE
+    assert launcher.refresh_desktop_entry(folder=str(apps)) is True
+    assert entry.read_text(encoding="utf-8") == "[Desktop Entry]\nExec=/usr/bin/python3 pxc.pyw\n"
+    assert launcher.refresh_desktop_entry(folder=str(apps)) is False, "nothing left to do: not written again"
+    old = " ".join(launcher._desktop_arg(w) for w in ("/h/my app/py", "/h/pxc.pyw", "--photocraft", '/h/a "b" $1 50%.AppImage'))
+    entry.write_text(f"[Desktop Entry]\nName=PxC\nExec={old}\nPath=/h\n", encoding="utf-8")
+    assert launcher.refresh_desktop_entry(folder=str(apps)) is True
+    assert entry.read_text(encoding="utf-8") == '[Desktop Entry]\nName=PxC\nExec="/h/my app/py" "/h/pxc.pyw"\nPath=/h\n'
+    fresh = launcher.desktop_entry(str(app), python="/h/py")
+    entry.write_text(fresh, encoding="utf-8")
+    assert launcher.refresh_desktop_entry(folder=str(apps)) is False and entry.read_text(encoding="utf-8") == fresh
+    empty = tmp / "no-entry"
+    empty.mkdir()
+    assert launcher.refresh_desktop_entry(folder=str(empty)) is False and not list(empty.iterdir())
+
+    # B1: an AppImage in a subfolder of Downloads or Desktop (~/Downloads/x/), hidden folders left out
+    dl = tmp / "Downloads"
+    (dl / "x").mkdir(parents=True)
+    (dl / ".cache").mkdir()
+    (dl / "note.txt").write_bytes(b"")
+    deep = dl / "x" / "photocraft-0.24.6-linux-x86_64.AppImage"
+    deep.write_bytes(b"")
+    deep.chmod(0o755)
+    assert launcher.nested_roots([dl, tmp / "missing"]) == [dl / "x"]
+    assert launcher._find_photocraft_linux([dl]) is None, "one level only: the roots themselves"
+    assert launcher._find_photocraft_linux([dl] + launcher.nested_roots([dl])) == str(deep)
+
+
 def main():
     args_checks()
     control_port_checks()
@@ -515,6 +643,7 @@ def main():
     find_checks()
     linux_find_checks()
     appimage_checks()
+    appimage_first_time_checks()
     flatpak_checks()
     desktop_checks()
     launch_checks()

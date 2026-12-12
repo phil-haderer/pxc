@@ -1021,7 +1021,7 @@ class Bridge(BridgeToolsMixin):
     def begin(self, req: Request) -> tuple[Request, workflows.GenParams, str]:
         """A run starts: the request checked and made ready (Remove as Fill, the prompt without the placeholder, a seed, the
         batch size; req.params is changed in place) and a tag for the file names. run() and a job without PhotoCraft
-        (process_image, the batch of docs/plan/speichern-queue-batch.md) both start here."""
+        (process_image, the batch of docs/archiv/speichern-queue-batch.md) both start here."""
         if req.mode not in MODES:
             raise BridgeError(f"Unknown mode: {req.mode}")
         if req.mode == "remove":
@@ -1322,7 +1322,7 @@ class Bridge(BridgeToolsMixin):
 
     def _run(self, req: Request, p: workflows.GenParams, tag: str, progress: Progress, seq: tuple | None = None) -> dict:
         """seq = (k, n): this is variant k (from 0) of n that run one after the other (_run_sequence).
-        Three parts (docs/plan/speichern-queue-batch.md, step 2): the picture and the selection from PhotoCraft (here),
+        Three parts (docs/archiv/speichern-queue-batch.md, step 2): the picture and the selection from PhotoCraft (here),
         process_image (ComfyUI only, also usable without PhotoCraft) and _place (the results back into PhotoCraft).
         The PhotoCraft parts hold pc_lock (a picture queued meanwhile is taken between them, never in the middle)."""
         lock = self._pc_lock()
@@ -1541,7 +1541,7 @@ class Bridge(BridgeToolsMixin):
                       job: "Job | None" = None) -> "Processed":
         """The middle part of a run, ComfyUI only: upload the crop (and mask, reference images), build the graph of every
         workflow, queue it, wait, fetch the results. Nothing here talks to PhotoCraft, so a picture from a file can go
-        through it too (the queue and batch of docs/plan/speichern-queue-batch.md).
+        through it too (the queue and batch of docs/archiv/speichern-queue-batch.md).
         Without `job`: `src` is the whole picture (Refine, Upscale, Edit; Text to image takes only its size), `mask` the
         selection in its size (white = selected) for the modes that use one; `req` and `p` as begin() returns them.
         With `job` (from _run): its picture and plan are used, `src` and `mask` are ignored."""
@@ -2315,6 +2315,10 @@ class Bridge(BridgeToolsMixin):
         layers0 = [l for l in doc0.get("layers", []) if isinstance(l, dict)]
         # skip_top: the picture without the top layer (Scribble on photo compares it with the visible one)
         hidden_at = [i for i, l in enumerate(layers0) if layer_visible(l) is False or (skip_top and i == 0)]
+        if not need_mask and not hidden_at:
+            direct = self._export_direct(pc, tag)
+            if direct is not None:
+                return direct, None
         # PhotoCraft 0.24 starts the duplicate without a selection (issue pxc #5): the selection goes along as a channel
         # (alpha channels are copied) and is loaded in the copy only when the copy has none; 0.23.1 keeps it as before
         chan = f"pccomfy-sel-{tag}" if need_mask and doc0.get("hasSelection") else None
@@ -2358,6 +2362,20 @@ class Bridge(BridgeToolsMixin):
             if chan:
                 self._try("channel.delete", {"channel": chan})
         return src, mask
+
+    def _export_direct(self, pc, tag: str) -> "Image.Image | None":
+        """The picture without a copy (docs/plan/live-malen.md, probe A 11.12.): app.save writes the merged picture of the
+        open document as a flat export, no new save target, no extra tab (0.3 s instead of 0.37 s plus the window flicker).
+        Only without a mask (the selection is not in it) and with no hidden layers. None = use the copy instead: the save
+        failed, or PhotoCraft asked something (a dialog would block the user's window)."""
+        name, full = self._path(tag, "src")
+        try:
+            pc.save(name)
+            if not pc.headless and any(d.get("id") for d in pc.call("ui.inspect").get("dialogs", [])):
+                return None
+            return self._wait_file(full)
+        except (PhotoCraftError, BridgeError):
+            return None
 
     def _duplicate_with_selection(self, orig: int, tag: str, chan: str | None, merged: bool) -> None:
         """image.duplicate; with `chan` (the selection saved as a channel in `orig`) the copy has the selection afterwards.

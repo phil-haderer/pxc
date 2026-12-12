@@ -1,5 +1,5 @@
 # tags: queue, comfy
-"""The local batch queue (docs/plan/speichern-queue-batch.md, steps 3 and 4; pccomfy/jobqueue.py): persistence, atomic
+"""The local batch queue (docs/archiv/speichern-queue-batch.md, steps 3 and 4; pccomfy/jobqueue.py): persistence, atomic
 writes, crash recovery, the retry policy, pause / resume / cancel / reorder, the dry run, the folder scan, output names that
 never overwrite, one job at a time at ComfyUI, jobs of others ahead (/queue), the ETA. Against a small fake ComfyUI over
 HTTP on a free port (never 8188) and the PhotoCraft simulator of test_reference_mode.py; data in a temp PCCOMFY_HOME.
@@ -37,7 +37,7 @@ JQ.RETRY_DELAY_S = 0.0
 JQ.OOM_RETRY_DELAY_S = 0.0
 JQ.PLACE_GAP_S = 0.0
 JQ.QUEUE_POLL_S = 0.1
-JQ.GATE_POLL_S = 0.05             # T4 (docs/plan/tempo-und-struktur.md): the plugin's values stay
+JQ.GATE_POLL_S = 0.05             # T4 (docs/archiv/tempo-und-struktur.md): the plugin's values stay
 JQ.SNAPSHOT_POLL_S = 0.05
 COMFY.HISTORY_POLL_S = 0.05
 

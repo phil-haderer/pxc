@@ -1,4 +1,4 @@
-"""The queue window (⋯ menu: "Queue"; docs/plan/speichern-queue-batch.md, step 4; moved out of gui_batch.py, tempo plan S1,
+"""The queue window (⋯ menu: "Queue"; docs/archiv/speichern-queue-batch.md, step 4; moved out of gui_batch.py, tempo plan S1,
 24.11.): one flat list of our batch jobs, our direct runs and the runs of others at ComfyUI, with the symbols of each row
 (pause / resume, ↻, ✕), the buttons below it, its columns (widths, drag, double click, saved per user) and the light lines
 between them, and "At ComfyUI" read again while the window is open. The runner and the batch dialogs are gui_batch.py."""

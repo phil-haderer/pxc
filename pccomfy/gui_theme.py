@@ -188,6 +188,9 @@ class ThemeMixin:
         s.configure("Adv.Link.TButton", padding=(0, 0))
         # the name box of a custom LoRA and its list arrow look like one drop-down field (user 28.11.): the field colour,
         # the arrow right inside it; greyed out both take the window grey like the other fields
+        # every plain field: a white text cursor (clam draws it black, invisible on the dark field: the Layout window's tags
+        # and caption fields showed no cursor, user 12.12.)
+        s.configure("TEntry", insertcolor=FG)
         s.configure("Field.TEntry", fieldbackground=FIELD_BG, foreground=FG, lightcolor=FIELD_BG, darkcolor=FIELD_BG,
                     insertcolor=FG)
         s.map("Field.TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],

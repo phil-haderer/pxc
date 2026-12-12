@@ -55,11 +55,12 @@ def probe(url: str, timeout: float = 3.0) -> tuple[bool, str]:
     return probe_ex(url, timeout)[:2]
 
 
-def probe_ex(url: str, timeout: float = 3.0) -> tuple[bool, str, bool]:
+def probe_ex(url: str, timeout: float = 3.0, path: str = "/system_stats") -> tuple[bool, str, bool]:
     """Like probe, plus a third value: True when no connection could be made at all (nothing listens on the port: ComfyUI was
     closed), as opposed to a connection that was made but did not answer in time or badly (ComfyUI busy loading a model: the
     system still accepts the connection). On Windows a closed local port is not refused at once but after about 2 s of SYN
-    retries, so on this computer the connect gets only CONNECT_LOCAL_S; no connection by then counts as "nothing listens"."""
+    retries, so on this computer the connect gets only CONNECT_LOCAL_S; no connection by then counts as "nothing listens".
+    `path` "/queue" (the dot's watcher, user 12.12.) asks without /system_stats' look at the graphics memory."""
     parts = urllib.parse.urlsplit(url)
     cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     if real_comfy_blocked(parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80)):
@@ -73,13 +74,21 @@ def probe_ex(url: str, timeout: float = 3.0) -> tuple[bool, str, bool]:
             return False, "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""), True
         if conn.sock is not None:
             conn.sock.settimeout(timeout)          # the answer may take its time (a model loading)
-        conn.request("GET", "/system_stats")
+        conn.request("GET", path)
         r = conn.getresponse()
         body = r.read(200000)
     except (OSError, http.client.HTTPException) as e:
         return False, "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""), False
     finally:
         conn.close()
+    if path == "/queue":
+        try:
+            info = json.loads(body)
+        except ValueError:
+            info = None
+        if r.status == 200 and isinstance(info, dict) and "queue_running" in info:
+            return True, "ComfyUI found", False
+        return False, "Not ComfyUI (no answer to /queue)", False
     try:
         info = json.loads(body)
         system = info["system"] if r.status == 200 else None
@@ -89,3 +98,17 @@ def probe_ex(url: str, timeout: float = 3.0) -> tuple[bool, str, bool]:
         return False, "Not ComfyUI (no answer to /system_stats)", False
     ver = system.get("comfyui_version")
     return True, "ComfyUI found" + (f" ({ver})" if ver else ""), False
+
+
+def listen_key(url: str) -> frozenset | None:
+    """Who listens on the port of a ComfyUI on this computer, from the system's table (portowner.listen_key: no connection);
+    None for another computer, or when the table cannot tell."""
+    if not is_local(url):
+        return None
+    parts = urllib.parse.urlsplit(url)
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return None
+    from . import portowner
+    return portowner.listen_key(port)

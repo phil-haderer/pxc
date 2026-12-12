@@ -15,8 +15,6 @@ APP_NAME="PxC"
 # Old menu entry of earlier versions; step 5 removes exactly this file and nothing else, never data.
 OLD_DESKTOP="photocraft-ai.desktop"
 
-PACKAGES="pillow numpy websocket-client tkinterdnd2"     # for the messages; the versions are in requirements.txt
-
 # Command that installs Python with tkinter and venv. $1 = ID, $2 = ID_LIKE of /etc/os-release.
 install_hint() {
     case " $1 $2 " in
@@ -114,7 +112,7 @@ main() {
         os_like="$(. /etc/os-release; echo "${ID_LIKE:-}")"
     fi
 
-    echo "Setup of $APP_NAME: 1 Python, 2 virtual environment, 3 packages, 4 clipboard and drag and drop, 5 menu entry."
+    echo "Setup of $APP_NAME: five steps, about two minutes. Nothing is installed outside this folder except the menu entry."
     [ "$check" = 1 ] && echo "(--check: nothing is changed, the steps only say what they would do.)"
 
     step 1 "Python 3.10+ with tkinter and venv"
@@ -128,7 +126,7 @@ main() {
     echo "Using Python: $py"
     case "$(readlink -f "$py")" in
         /usr/*|/bin/*) ;;
-        *) echo "Note: this is not the distribution's Python. Tk without Xft draws no Inter font (the window still works)." ;;
+        *) echo "Note: this is not your distribution's own Python. $APP_NAME works, but may show a plain font instead of its own." ;;
     esac
 
     step 2 "Virtual environment ($venv)"
@@ -145,7 +143,7 @@ main() {
         exit 1
     fi
 
-    step 3 "Packages from requirements.txt: $PACKAGES"
+    step 3 "Python packages (pip, a minute)"
     if [ "$check" = 1 ]; then
         echo "Would install them into the virtual environment with pip."
     else
@@ -192,13 +190,10 @@ main() {
         echo "Check done, nothing was changed."
         return 0
     fi
-    echo "One ComfyUI custom node pack: ComfyUI-KJNodes. Its Color Match node is used by Upscale with Flux 3, by the tiles of Upscale with Flux 2 (always on) and Fibo. Without it Flux 2 is locked and the other Upscale runs cannot start."
-    echo "Install it from the ComfyUI Manager or from https://github.com/kijai/ComfyUI-KJNodes . If you have it already, do nothing."
-    echo
     if [ "$menu" = 1 ]; then
-        echo "Setup done. Start $APP_NAME from the application menu (\"$APP_NAME\") or with ./pxc.sh"
+        echo "Setup done. Start ComfyUI, then start $APP_NAME from the application menu (\"$APP_NAME\") or with ./pxc.sh. Missing model files can be downloaded from inside $APP_NAME."
     else
-        echo "Setup done. Start $APP_NAME with ./pxc.sh (set PHOTOCRAFT if the photocraft binary is not found)."
+        echo "Setup done. Start ComfyUI, then start $APP_NAME with ./pxc.sh (set PHOTOCRAFT if the photocraft binary is not found). Missing model files can be downloaded from inside $APP_NAME."
     fi
 }
 

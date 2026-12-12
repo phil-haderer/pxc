@@ -1,4 +1,4 @@
-"""Update check in the window (docs/plan/update.md, user 19.11.): the check at the start (A1, once a day, the tick "Check for
+"""Update check in the window (docs/archiv/update.md, user 19.11.): the check at the start (A1, once a day, the tick "Check for
 updates" in Other settings, ticked from the factory) and the button "Check now" (A2); a newer release shows as a blue dot on
 the gear and a line at the top of Other settings with "Open release page" (What's new until 28.11.) and "Skip this version" (H2). Installing: the release page
 and the steps (B1), or "Update now" (git pull) in a clone of the public repo (B3). The network part is pccomfy/update.py."""

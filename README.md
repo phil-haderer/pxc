@@ -9,7 +9,7 @@
 **A companion app that brings Photoshop-style generative AI to PhotoCraft, running on your own PC.**
 Pick a function, type a prompt, press Generate: the result arrives as a new layer in your document.
 
-Tested: Windows 11 · macOS (VM) · Linux Mint (X11, Cinnamon Wayland) · PhotoCraft 0.24.3 and 0.23.1 · ComfyUI 0.48.0
+Tested: Windows 11 · macOS (VM) · Linux Mint (X11, Cinnamon Wayland) · PhotoCraft 0.24.6 and 0.23.1 · ComfyUI 0.48.0
 
 <img src="readme-images/plugin-window.webp" alt="The PxC window on PhotoCraft: Text to Image with MOSS Image, two sparrows in Christmas hats on a fir branch" width="900">
 
@@ -60,7 +60,7 @@ All pictures in this table are made with **Ideogram 4.6**. (Github/Browsers zoom
 <td width="50%" valign="top"><a href="readme-images/examples/layout-to-image-2.jpg"><img src="readme-images/examples/layout-to-image-2.jpg" width="100%"></a><br><small>Ideogram 4.6 · “a man is working at a construction site” · Drop the picture on PxC to load its settings and boxes.</small></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Text to Image</b><br><a href="readme-images/examples/text-to-image-ideogram46-1.jpg"><img src="readme-images/examples/text-to-image-ideogram46-1.jpg" width="100%"></a><br><small>Ideogram 4.6 · “A vintage travel poster of a lighthouse on a rocky coast at sunset, big title "VISIT NORDKAP"” · with “Enhance my Prompt with LLM” on</small></td>
+<td width="50%" valign="top"><b>Text to Image</b><br><a href="readme-images/examples/text-to-image-ideogram46-1.jpg"><img src="readme-images/examples/text-to-image-ideogram46-1.jpg" width="100%"></a><br><small>Ideogram 4.6 · “A vintage travel poster of a lighthouse on a rocky coast at sunset, big title "VISIT NORDKAP"” · with “Enable Magic Prompt” on</small></td>
 <td width="50%" valign="top"><b>Fill Selection without a prompt</b><br><a href="readme-images/examples/fill-empty-1-before.jpg"><img src="readme-images/examples/fill-empty-1-before.jpg" width="49%"></a> <a href="readme-images/examples/fill-empty-1-after.jpg"><img src="readme-images/examples/fill-empty-1-after.jpg" width="49%"></a><br><small>Ideogram 4.6 · before and after · the prompt left empty: the people in the selection are gone, the crossing goes on</small></td>
 </tr>
 </table>
@@ -135,6 +135,7 @@ Window too small or too big? Gear <img src="readme-images/icons/gear.png" alt="g
 - **Save settings** / **Load defaults** at the bottom of Advanced settings; a blue dot marks a changed value.
 - **Custom LoRAs** (their own fold-out above Advanced settings ▸ Add): each model keeps its own list, so switching models no longer means switching LoRAs by hand.
 - **Trigger words** (optional): with [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) installed in ComfyUI, a tag icon in a custom LoRA's row lists its trigger words (a word, several or a whole sentence); a click adds one to the prompt. Other settings ▸ LoRA Manager can add them by itself when you pick a LoRA. Without it everything works as before.
+- **Start ComfyUI from PxC:** gear window ▸ Other settings ▸ **ComfyUI start file** (for the portable ComfyUI `run_nvidia_gpu.bat`), then **Start ComfyUI**, or tick **Start ComfyUI when PxC starts**. Only for ComfyUI on this computer; off by default.
 - **Hide this model** for models you do not use; **Check files** (Model Links ▸ ⋯) finds damaged downloads.
 
 The shortcuts work only while the PxC window is active: click into it first.
@@ -263,8 +264,10 @@ There are three ways to get PxC. They differ in what you need and in how you [up
    ```
 
 2. **Get PxC**: best with git, so you can update later with one button (**Update now**): `git clone https://github.com/phil-haderer/pxc.git`. Without git: click **Code ▸ Download ZIP** (green button at the top of this page) and unpack it.
+   **PhotoCraft as an AppImage** (from the [PhotoCraft releases](https://github.com/storytold/photocraft/releases), the `linux-x86_64` file on a normal PC): start it once before the setup. It then adds itself to your application menu, and the setup finds it there wherever it lies. If it is not executable yet, the setup offers to fix that; if it cannot start because FUSE is missing, the setup prints the command for your distribution (Ubuntu 24.04 / Mint 22: `sudo apt install libfuse2t64`).
+
 3. **Set up**: open a terminal in the PxC folder and run `./setup-linux.sh`. It makes a private Python environment, installs the packages and adds **PxC** to your application menu. It never installs system packages itself; if something is missing it prints the command for your distribution. (`./setup-linux.sh --check` only looks and changes nothing.)
-4. **Start**: start ComfyUI, close PhotoCraft if it is open, then start **PxC** from the menu (or run `./pxc.sh`). PhotoCraft is found in `PATH`, `/opt`, your home folder, `~/Applications`, `~/AppImages`, `~/.local/bin`, as an AppImage or as a Flatpak. If it is somewhere else, PxC asks for it once (the binary or the AppImage) and remembers it. An AppImage must be executable (`chmod +x`).
+4. **Start**: start ComfyUI, close PhotoCraft if it is open, then start **PxC** from the menu (or run `./pxc.sh`). PhotoCraft is found through its own menu entry, in `PATH`, `/opt`, `/usr/bin`, your home folder, `~/Applications`, `~/AppImages`, `~/.local/bin`, as an AppImage or as a Flatpak. If it is somewhere else, PxC asks for it once (in your desktop's file dialog) and remembers it; if you move or update the AppImage later, PxC finds it again.
 
    **Tip:** start ComfyUI with `python main.py --use-ck-attention`. The prompt writers then run up to 5 times faster, with the same quality. Nothing to install: ComfyUI brings it along, you only add the flag. If ComfyUI then does not start, update ComfyUI or remove the flag again.
 5. **Get a model and generate**: as in steps 4 and 5 of [Install on Windows](#install-on-windows).
@@ -515,7 +518,7 @@ to ComfyUI and puts the result back into PhotoCraft as a new layer in a group, w
 | Function | What it does |
 |---|---|
 | <img src="readme-images/icons/text-to-image.png" alt="" width="20" height="20">&nbsp;**Text to Image** | A new picture from text only, as a new layer.<ul><li>With **Denoise** below 1.0 it starts from the picture open in PhotoCraft and keeps more of it the lower you go (image to image).</li></ul> |
-| <img src="readme-images/icons/layout.png" alt="" width="20" height="20">&nbsp;**Layout to Image** | <ul><li>Press **Draw layout** (or L) and draw boxes where objects, people and texts go; describe each box.</li><li>The prompt field describes the whole scene and its style.</li><li>Ideogram 4.6, Ideogram 4, MOSS Image and Flux 3.</li></ul> |
+| <img src="readme-images/icons/layout.png" alt="" width="20" height="20">&nbsp;**Layout to Image** | <ul><li>Press **Draw layout** (or L) and draw boxes where objects, people and texts go; describe each box.</li><li>The prompt field describes the whole scene and its style.</li><li>**Templates** in the Layout window save the boxes with the prompt and load them again.</li><li>Ideogram 4.6, Ideogram 4, MOSS Image and Flux 3.</li></ul> |
 | <img src="readme-images/icons/expand.png" alt="" width="20" height="20">&nbsp;**Expand Image** | <ul><li>Extend the canvas with the Crop tool and fill the new area white.</li><li>PxC paints the new area.</li></ul> |
 | <img src="readme-images/icons/fill.png" alt="" width="20" height="20">&nbsp;**Fill Selection** | Select an area and type what should appear there: Fill adds something new (to change what is there, use Edit image; to take it away, Remove Selection). Three ways to use it:<ul><li>**Without a prompt** (new and improved in 1.3.0; Ideogram 4.6, Qwen Image 2.1 and Flux 3): leave the prompt empty, and the selection is filled with something neutral that blends into its surroundings, for example to cover a stain, replace part of a landscape or also to remove an object.</li><li>**With a prompt:** describe what should appear in the selection.</li><li>**With a prompt and an image** (Qwen Image 2.1, Flux 2, Flux 3, Ideogram 4.6): put one reference image into the slot under the prompt and say what to do with it, e.g. "place the cup from image 2 on the table" (type @ to pick its name); the object lands inside your selection. With Flux 3 this is experimental.</li></ul>Fill with reference is now part of Fill Selection, and one reference image is allowed. |
 | <img src="readme-images/icons/remove.png" alt="" width="20" height="20">&nbsp;**Remove Selection** | Draw a selection around any object, with a little margin, and name it in the prompt field ("car"). It is removed and the background is filled in.<br>**Tips:**<ul><li>Select the whole object with a little margin, its shadow included (a part outside the selection stays).</li><li>Name it in a word or two ("lamp", "dump truck").</li><li>Keep other objects out of the selection, what reaches into it often goes as well.</li><li>A rest is left? Run Remove again on the result.</li><li>Qwen Image 2.1 and Flux 2 Klein remove most reliably; Flux 3 Klein and Fibo sometimes leave part of the object.</li></ul> |
@@ -554,7 +557,7 @@ to ComfyUI and puts the result back into PhotoCraft as a new layer in a group, w
 
 | You see | What to do |
 |---|---|
-| The dot next to **ComfyUI** (bottom left) is red, or "ComfyUI not connected" | Start ComfyUI. If it runs on another address or port: gear ▸ **Other settings** ▸ **ComfyUI address**, then Refresh. |
+| The dot next to **ComfyUI** (bottom left) is red, or "ComfyUI not connected" | Start ComfyUI (or let PxC do it: gear ▸ **Other settings** ▸ **ComfyUI start file**, choose the file you start ComfyUI with, e.g. `run_nvidia_gpu.bat`). If it runs on another address or port: gear ▸ **Other settings** ▸ **ComfyUI address**, then Refresh. |
 | "PhotoCraft not found" when you start | Windows: run `.venv\Scripts\python.exe -m pccomfy shortcut --photocraft "C:\path\to\photocraft.exe"` in the PxC folder (type `powershell` into Explorer's address bar). Linux: run `.venv/bin/python -m pccomfy shortcut` and choose the `photocraft` binary or the AppImage, or start once with `PHOTOCRAFT=/path/to/photocraft ./pxc.sh`. |
 | "PhotoCraft did not open the control port" | Another PhotoCraft is already running: close all of them (also in the Task Manager) and start through the shortcut or menu entry; PxC starts PhotoCraft itself. If PhotoCraft is still loading, wait and start PxC again. When Windows reserves port 7878 (Hyper-V, WSL, Docker) PxC takes a free port by itself; a port you set in `config.toml` stays as it is. |
 | "No control-channel token" or "rejected the token" | PhotoCraft was started without PxC's start options. Close it and start through the shortcut or menu entry. Flatpak: see [Manual install and known limitations](#manual-install-and-known-limitations). |

@@ -70,28 +70,75 @@ def _linux_pid(port: int, proc: str = "/proc") -> int | None:
     return None
 
 
-def _windows_rows() -> list[tuple[int, int]]:
+# MIB_TCPROW_OWNER_PID (IPv4): state, local addr, local port, remote addr, remote port, pid = 6 DWORDs.
+# MIB_TCP6ROW_OWNER_PID (IPv6): local addr (16 bytes), scope, local port, remote addr (16), scope, remote port, state, pid = 14.
+_ROW_LAYOUT = {socket.AF_INET: (6, 2, 5), socket.AF_INET6: (14, 5, 13)}      # family: (DWORDs per row, port cell, pid cell)
+
+
+def _windows_table(family: int = socket.AF_INET) -> list[tuple[int, int]] | None:
+    """(local port, pid) of every listening socket of one address family, None when Windows could not give the table."""
     import ctypes
     from ctypes import wintypes
     fn = ctypes.windll.iphlpapi.GetExtendedTcpTable
     fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL, wintypes.ULONG, ctypes.c_int, wintypes.ULONG]
     fn.restype = wintypes.DWORD
     size = wintypes.DWORD(0)
-    fn(None, ctypes.byref(size), False, socket.AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0)
+    fn(None, ctypes.byref(size), False, family, TCP_TABLE_OWNER_PID_LISTENER, 0)
     for _ in range(3):                  # the table can grow between the two calls
         buf = ctypes.create_string_buffer(size.value + 1024)
         size = wintypes.DWORD(len(buf))
-        if fn(buf, ctypes.byref(size), False, socket.AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) == 0:
+        if fn(buf, ctypes.byref(size), False, family, TCP_TABLE_OWNER_PID_LISTENER, 0) == 0:
             break
     else:
-        return []
+        return None
+    stride, port_cell, pid_cell = _ROW_LAYOUT[family]
     n = ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0]
     cells = ctypes.cast(ctypes.addressof(buf) + 4, ctypes.POINTER(wintypes.DWORD))
     rows = []
-    for i in range(n):                  # MIB_TCPROW_OWNER_PID: state, local addr, local port, remote addr, remote port, pid
-        row = cells[i * 6:(i + 1) * 6]
-        rows.append((socket.ntohs(row[2] & 0xFFFF), row[5]))
+    for i in range(n):
+        row = cells[i * stride:(i + 1) * stride]
+        rows.append((socket.ntohs(row[port_cell] & 0xFFFF), row[pid_cell]))
     return rows
+
+
+def _windows_rows() -> list[tuple[int, int]]:
+    return _windows_table(socket.AF_INET) or []
+
+
+def _linux_listen_inodes(port: int, proc: str = "/proc") -> set[str] | None:
+    """The socket inodes that listen on `port` (IPv4 and IPv6), None when neither table could be read."""
+    inodes, read = set(), False
+    for name in ("tcp", "tcp6"):
+        try:
+            with open(os.path.join(proc, "net", name), encoding="ascii", errors="replace") as f:
+                inodes |= listen_inodes(f.read(), port)
+            read = True
+        except OSError:
+            continue
+    if not read:
+        return None
+    inodes.discard("0")
+    return inodes
+
+
+def listen_key(port: int, windows_table=None, proc: str = "/proc") -> frozenset | None:
+    """Who listens on the local TCP `port`, read from the system's own table, so no connection is made and no port is used
+    (the ComfyUI dot, user 12.12.: a connection every second looked like a port scan). A set of "pid:<n>" (Windows, IPv4
+    and IPv6) or "inode:<n>" (Linux); empty when nothing listens; None when it cannot tell (macOS: only `lsof`, too heavy
+    every second; a table that could not be read). The same set again = the same program still listens."""
+    try:
+        if sys.platform == "win32" or windows_table is not None:
+            table = windows_table or _windows_table
+            v4, v6 = table(socket.AF_INET), table(socket.AF_INET6)
+            if v4 is None and v6 is None:
+                return None
+            return frozenset(f"pid:{pid}" for p, pid in (v4 or []) + (v6 or []) if int(p) == int(port))
+        if os.path.isdir(os.path.join(proc, "net")):
+            inodes = _linux_listen_inodes(port, proc)
+            return None if inodes is None else frozenset(f"inode:{i}" for i in inodes)
+    except Exception:
+        return None
+    return None
 
 
 def lsof_pids(text: str) -> list[int]:
