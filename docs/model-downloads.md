@@ -2,8 +2,8 @@
 
 [← Back to the README](../README.md)
 
-**Starter pack:** we recommend **Qwen Image 2.1** for editing and **MOSS Image** for Text to Image; the lists below are
-sorted alphabetically. **You do not have to sort anything yourself.** Each model is one pack: the **Download missing files**
+**Starter pack:** we recommend **Ideogram 4.6** and **Qwen Image 2.1** for editing and **MOSS Image** for Text to Image;
+the lists below are sorted alphabetically. **You do not have to sort anything yourself.** Each model is one pack: the **Download missing files**
 button (gear window ▸ the model) downloads all missing files of that model and puts each one into the right ComfyUI
 folder automatically, sub-folders included; then restart ComfyUI. Exceptions: two files each of
 [Flux 3](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy) and [Ideogram 4.6](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) (Hugging Face login)
