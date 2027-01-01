@@ -31,6 +31,9 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 
 ## Coming next
 
+- **Harmonize for more models:** it will also work with Ideogram 4.6 and MiniMax H3 Image.
+- **Better masks and more options for Harmonize:** PxC keeps your original background around the object and its shadow.
+- **ComfyUI with a password:** you can add a user name and password to the ComfyUI address.
 - **The queue as your history:** double-click a finished run to load its settings again.
 
 ## New in 1.4.1
